@@ -227,32 +227,32 @@ function Build-NewLabelParameters {
 
     # Content marking — Header
     if ($LabelData.HeaderEnabled) {
-        $params['HeaderEnabled']   = $true
-        if ($LabelData.HeaderText)      { $params['HeaderText']      = $LabelData.HeaderText }
-        if ($LabelData.HeaderFontName)  { $params['HeaderFontName']  = $LabelData.HeaderFontName }
-        if ($LabelData.HeaderFontSize)  { $params['HeaderFontSize']  = $LabelData.HeaderFontSize }
-        if ($LabelData.HeaderFontColor) { $params['HeaderFontColor'] = $LabelData.HeaderFontColor }
-        if ($LabelData.HeaderAlignment) { $params['HeaderAlignment'] = $LabelData.HeaderAlignment }
+        $params['ApplyContentMarkingHeaderEnabled'] = $true
+        if ($LabelData.HeaderText)      { $params['ApplyContentMarkingHeaderText']      = $LabelData.HeaderText }
+        if ($LabelData.HeaderFontName)  { $params['ApplyContentMarkingHeaderFontName']  = $LabelData.HeaderFontName }
+        if ($LabelData.HeaderFontSize)  { $params['ApplyContentMarkingHeaderFontSize']  = $LabelData.HeaderFontSize }
+        if ($LabelData.HeaderFontColor) { $params['ApplyContentMarkingHeaderFontColor'] = $LabelData.HeaderFontColor }
+        if ($LabelData.HeaderAlignment) { $params['ApplyContentMarkingHeaderAlignment'] = $LabelData.HeaderAlignment }
     }
 
     # Content marking — Footer
     if ($LabelData.FooterEnabled) {
-        $params['FooterEnabled']   = $true
-        if ($LabelData.FooterText)      { $params['FooterText']      = $LabelData.FooterText }
-        if ($LabelData.FooterFontName)  { $params['FooterFontName']  = $LabelData.FooterFontName }
-        if ($LabelData.FooterFontSize)  { $params['FooterFontSize']  = $LabelData.FooterFontSize }
-        if ($LabelData.FooterFontColor) { $params['FooterFontColor'] = $LabelData.FooterFontColor }
-        if ($LabelData.FooterAlignment) { $params['FooterAlignment'] = $LabelData.FooterAlignment }
+        $params['ApplyContentMarkingFooterEnabled'] = $true
+        if ($LabelData.FooterText)      { $params['ApplyContentMarkingFooterText']      = $LabelData.FooterText }
+        if ($LabelData.FooterFontName)  { $params['ApplyContentMarkingFooterFontName']  = $LabelData.FooterFontName }
+        if ($LabelData.FooterFontSize)  { $params['ApplyContentMarkingFooterFontSize']  = $LabelData.FooterFontSize }
+        if ($LabelData.FooterFontColor) { $params['ApplyContentMarkingFooterFontColor'] = $LabelData.FooterFontColor }
+        if ($LabelData.FooterAlignment) { $params['ApplyContentMarkingFooterAlignment'] = $LabelData.FooterAlignment }
     }
 
     # Content marking — Watermark
     if ($LabelData.WatermarkEnabled) {
-        $params['WatermarkEnabled'] = $true
-        if ($LabelData.WatermarkText)      { $params['WatermarkText']      = $LabelData.WatermarkText }
-        if ($LabelData.WatermarkFontName)  { $params['WatermarkFontName']  = $LabelData.WatermarkFontName }
-        if ($LabelData.WatermarkFontSize)  { $params['WatermarkFontSize']  = $LabelData.WatermarkFontSize }
-        if ($LabelData.WatermarkFontColor) { $params['WatermarkFontColor'] = $LabelData.WatermarkFontColor }
-        if ($LabelData.WatermarkLayout)    { $params['WatermarkLayout']    = $LabelData.WatermarkLayout }
+        $params['ApplyWaterMarkingEnabled'] = $true
+        if ($LabelData.WatermarkText)      { $params['ApplyWaterMarkingText']      = $LabelData.WatermarkText }
+        if ($LabelData.WatermarkFontName)  { $params['ApplyWaterMarkingFontName']  = $LabelData.WatermarkFontName }
+        if ($LabelData.WatermarkFontSize)  { $params['ApplyWaterMarkingFontSize']  = $LabelData.WatermarkFontSize }
+        if ($LabelData.WatermarkFontColor) { $params['ApplyWaterMarkingFontColor'] = $LabelData.WatermarkFontColor }
+        if ($LabelData.WatermarkLayout)    { $params['ApplyWaterMarkingLayout']    = $LabelData.WatermarkLayout }
     }
 
     # Encryption

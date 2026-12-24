@@ -133,3 +133,28 @@ Describe 'Import' {
         Get-StubCall 'Connect-IPPSSession' | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Content marking' {
+    It 'survives a round trip to a new tenant' {
+        $marking = @{
+            HeaderEnabled = $true; HeaderText = 'Top'; HeaderFontSize = 12; HeaderFontColor = '#000000'; HeaderAlignment = 'Left'
+            FooterEnabled = $true; FooterText = 'Bottom'; FooterFontName = 'Calibri'
+            WatermarkEnabled = $true; WatermarkText = 'Draft'; WatermarkLayout = 'Diagonal'
+        }
+        $folder = Join-Path $TestDrive 'marking'
+        Set-StubTenant -Label (New-TenantLabel 'Marked' -Extra $marking)
+        Invoke-Export -Path $folder
+        Set-StubTenant
+        $log = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
+
+        $log | Should -Not -Match 'FAILED'
+        $created = Get-StubCall 'New-Label'
+        $created.ApplyContentMarkingHeaderEnabled | Should -BeTrue
+        $created.ApplyContentMarkingHeaderText | Should -Be 'Top'
+        $created.ApplyContentMarkingHeaderFontSize | Should -Be 12
+        $created.ApplyContentMarkingFooterText | Should -Be 'Bottom'
+        $created.ApplyContentMarkingFooterFontName | Should -Be 'Calibri'
+        $created.ApplyWaterMarkingText | Should -Be 'Draft'
+        $created.ApplyWaterMarkingLayout | Should -Be 'Diagonal'
+    }
+}
