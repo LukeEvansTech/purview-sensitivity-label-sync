@@ -112,28 +112,28 @@ function ConvertTo-LabelExportObject {
             _LabelPath               = $labelPath
 
             # Content marking - Header
-            HeaderEnabled            = $Label.HeaderEnabled
-            HeaderText               = $Label.HeaderText
-            HeaderFontName           = $Label.HeaderFontName
-            HeaderFontSize           = $Label.HeaderFontSize
-            HeaderFontColor          = $Label.HeaderFontColor
-            HeaderAlignment          = $Label.HeaderAlignment
+            HeaderEnabled            = $Label.ApplyContentMarkingHeaderEnabled ?? $Label.HeaderEnabled
+            HeaderText               = $Label.ApplyContentMarkingHeaderText ?? $Label.HeaderText
+            HeaderFontName           = $Label.ApplyContentMarkingHeaderFontName ?? $Label.HeaderFontName
+            HeaderFontSize           = $Label.ApplyContentMarkingHeaderFontSize ?? $Label.HeaderFontSize
+            HeaderFontColor          = $Label.ApplyContentMarkingHeaderFontColor ?? $Label.HeaderFontColor
+            HeaderAlignment          = $Label.ApplyContentMarkingHeaderAlignment ?? $Label.HeaderAlignment
 
             # Content marking - Footer
-            FooterEnabled            = $Label.FooterEnabled
-            FooterText               = $Label.FooterText
-            FooterFontName           = $Label.FooterFontName
-            FooterFontSize           = $Label.FooterFontSize
-            FooterFontColor          = $Label.FooterFontColor
-            FooterAlignment          = $Label.FooterAlignment
+            FooterEnabled            = $Label.ApplyContentMarkingFooterEnabled ?? $Label.FooterEnabled
+            FooterText               = $Label.ApplyContentMarkingFooterText ?? $Label.FooterText
+            FooterFontName           = $Label.ApplyContentMarkingFooterFontName ?? $Label.FooterFontName
+            FooterFontSize           = $Label.ApplyContentMarkingFooterFontSize ?? $Label.FooterFontSize
+            FooterFontColor          = $Label.ApplyContentMarkingFooterFontColor ?? $Label.FooterFontColor
+            FooterAlignment          = $Label.ApplyContentMarkingFooterAlignment ?? $Label.FooterAlignment
 
             # Content marking - Watermark
-            WatermarkEnabled         = $Label.WatermarkEnabled
-            WatermarkText            = $Label.WatermarkText
-            WatermarkFontName        = $Label.WatermarkFontName
-            WatermarkFontSize        = $Label.WatermarkFontSize
-            WatermarkFontColor       = $Label.WatermarkFontColor
-            WatermarkLayout          = $Label.WatermarkLayout
+            WatermarkEnabled         = $Label.ApplyWaterMarkingEnabled ?? $Label.WatermarkEnabled
+            WatermarkText            = $Label.ApplyWaterMarkingText ?? $Label.WatermarkText
+            WatermarkFontName        = $Label.ApplyWaterMarkingFontName ?? $Label.WatermarkFontName
+            WatermarkFontSize        = $Label.ApplyWaterMarkingFontSize ?? $Label.WatermarkFontSize
+            WatermarkFontColor       = $Label.ApplyWaterMarkingFontColor ?? $Label.WatermarkFontColor
+            WatermarkLayout          = $Label.ApplyWaterMarkingLayout ?? $Label.WatermarkLayout
 
             # Encryption
             _HasEncryption                    = $hasEncryption

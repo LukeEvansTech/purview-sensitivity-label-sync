@@ -135,10 +135,14 @@ Describe 'Import' {
 
 Describe 'Content marking' {
     It 'survives a round trip to a new tenant' {
+        # The names Get-Label -IncludeDetailedLabelActions uses, the same as New-Label's parameters.
         $marking = @{
-            HeaderEnabled = $true; HeaderText = 'Top'; HeaderFontSize = 12; HeaderFontColor = '#000000'; HeaderAlignment = 'Left'
-            FooterEnabled = $true; FooterText = 'Bottom'; FooterFontName = 'Calibri'
-            WatermarkEnabled = $true; WatermarkText = 'Draft'; WatermarkLayout = 'Diagonal'
+            ApplyContentMarkingHeaderEnabled = $true; ApplyContentMarkingHeaderText = 'Top'; ApplyContentMarkingHeaderFontSize = 12
+            ApplyContentMarkingHeaderFontName = 'Arial'; ApplyContentMarkingHeaderFontColor = '#000000'; ApplyContentMarkingHeaderAlignment = 'Left'
+            ApplyContentMarkingFooterEnabled = $true; ApplyContentMarkingFooterText = 'Bottom'; ApplyContentMarkingFooterFontSize = 8
+            ApplyContentMarkingFooterFontName = 'Calibri'; ApplyContentMarkingFooterFontColor = '#FF0000'; ApplyContentMarkingFooterAlignment = 'Right'
+            ApplyWaterMarkingEnabled = $true; ApplyWaterMarkingText = 'Draft'; ApplyWaterMarkingFontSize = 48
+            ApplyWaterMarkingFontName = 'Arial'; ApplyWaterMarkingFontColor = '#0000FF'; ApplyWaterMarkingLayout = 'Diagonal'
         }
         $folder = Join-Path $TestDrive 'marking'
         Set-StubTenant -Label (Get-FakeLabel 'Marked' -Extra $marking)
@@ -148,13 +152,7 @@ Describe 'Content marking' {
 
         $log | Should -Not -Match 'FAILED'
         $created = Get-StubCall 'New-Label'
-        $created.ApplyContentMarkingHeaderEnabled | Should -BeTrue
-        $created.ApplyContentMarkingHeaderText | Should -Be 'Top'
-        $created.ApplyContentMarkingHeaderFontSize | Should -Be 12
-        $created.ApplyContentMarkingFooterText | Should -Be 'Bottom'
-        $created.ApplyContentMarkingFooterFontName | Should -Be 'Calibri'
-        $created.ApplyWaterMarkingText | Should -Be 'Draft'
-        $created.ApplyWaterMarkingLayout | Should -Be 'Diagonal'
+        foreach ($name in $marking.Keys) { $created[$name] | Should -Be $marking[$name] -Because $name }
     }
 }
 
