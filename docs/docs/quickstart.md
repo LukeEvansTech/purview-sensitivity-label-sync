@@ -30,7 +30,7 @@ Open `label-policies.json` and check:
 .\Import-Labels.ps1 -UserPrincipalName admin@target-tenant.com -WhatIf
 ```
 
-This connects to the target tenant and logs what _would_ happen without making any changes.
+This logs what _would_ be created without connecting to the target tenant, so it also lists labels that already exist there.
 
 ## 4. Import to target tenant
 
@@ -40,7 +40,7 @@ This connects to the target tenant and logs what _would_ happen without making a
 ```
 
 !!! warning "Encryption"
-    Use `-SkipEncryption` unless you've specifically configured RMS/encryption in the target tenant. RMS keys and templates are tenant-specific and don't transfer.
+Use `-SkipEncryption` unless you've specifically configured RMS/encryption in the target tenant. RMS keys and templates are tenant-specific and don't transfer.
 
 ## 5. Verify
 

@@ -18,12 +18,12 @@ Read `README.md` before changing anything: it holds the prerequisites, file stru
 ## Key design decisions (non-obvious)
 
 - **Policy label references resolve by both GUID and Name** — the export builds two lookup tables (`guidToLabelPath` + `nameToLabelPath`). See `Export-Labels.ps1` and `ConvertTo-PolicyExportObject`.
-- **Single-object JSON unwrap** — `Import-Labels.ps1` re-wraps the deserialized data in `@(...)` (see lines around 62 and 207) because `ConvertFrom-Json` returns a bare object, not a 1-element array, when the source JSON contains exactly one label or policy. Removing those guards silently breaks single-item imports.
+- **`Where-Object { $_ }` before each `ConvertFrom-Json`** — an export of nothing writes an empty file, which `ConvertFrom-Json` rejects. Without the filter `Import-Labels.ps1` cannot import a tenant that has no labels or no policies.
 - **`Get-Label -IncludeDetailedLabelActions` is load-bearing** — the flag in `Export-Labels.ps1` is what populates content-marking and encryption properties. Without it the export still succeeds but silently produces labels with empty `HeaderText`/`WatermarkText`/`Encryption*` fields. Don't drop it.
 
 ## Testing / verification
 
-There is no Pester suite; CI lints every pull request. Verify a change with the `-WhatIf` preview and the re-run check in `README.md`.
+Run `Invoke-Pester -Path ./tests` (offline; `tests/ComplianceStubs.psm1` stands in for the tenant). The stubs declare only documented parameters, so a parameter the real cmdlet would reject fails there too: add new ones from the cmdlet's reference page. Then verify against a tenant with the `-WhatIf` preview and the re-run check in `README.md`.
 
 - The saved log files (`export-log.txt` / `import-log.txt`) are the primary signal; `Write-Log` entries are both printed and buffered for `Save-Log` to flush at the end.
 

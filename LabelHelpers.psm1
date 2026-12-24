@@ -4,6 +4,10 @@
 .SYNOPSIS
     Shared helpers for sensitivity label export/import between M365 tenants.
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'Coloured progress for the person running it')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Private to this module and its two scripts')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'They build a set of parameters')]
+param()
 
 # Module-level log buffer
 $script:LogEntries = [System.Collections.Generic.List[string]]::new()
@@ -107,29 +111,29 @@ function ConvertTo-LabelExportObject {
             ParentLabelDisplayName   = $parentDisplayName
             _LabelPath               = $labelPath
 
-            # Content marking — Header
-            HeaderEnabled            = $Label.HeaderEnabled
-            HeaderText               = $Label.HeaderText
-            HeaderFontName           = $Label.HeaderFontName
-            HeaderFontSize           = $Label.HeaderFontSize
-            HeaderFontColor          = $Label.HeaderFontColor
-            HeaderAlignment          = $Label.HeaderAlignment
+            # Content marking - Header
+            HeaderEnabled            = $Label.ApplyContentMarkingHeaderEnabled ?? $Label.HeaderEnabled
+            HeaderText               = $Label.ApplyContentMarkingHeaderText ?? $Label.HeaderText
+            HeaderFontName           = $Label.ApplyContentMarkingHeaderFontName ?? $Label.HeaderFontName
+            HeaderFontSize           = $Label.ApplyContentMarkingHeaderFontSize ?? $Label.HeaderFontSize
+            HeaderFontColor          = $Label.ApplyContentMarkingHeaderFontColor ?? $Label.HeaderFontColor
+            HeaderAlignment          = $Label.ApplyContentMarkingHeaderAlignment ?? $Label.HeaderAlignment
 
-            # Content marking — Footer
-            FooterEnabled            = $Label.FooterEnabled
-            FooterText               = $Label.FooterText
-            FooterFontName           = $Label.FooterFontName
-            FooterFontSize           = $Label.FooterFontSize
-            FooterFontColor          = $Label.FooterFontColor
-            FooterAlignment          = $Label.FooterAlignment
+            # Content marking - Footer
+            FooterEnabled            = $Label.ApplyContentMarkingFooterEnabled ?? $Label.FooterEnabled
+            FooterText               = $Label.ApplyContentMarkingFooterText ?? $Label.FooterText
+            FooterFontName           = $Label.ApplyContentMarkingFooterFontName ?? $Label.FooterFontName
+            FooterFontSize           = $Label.ApplyContentMarkingFooterFontSize ?? $Label.FooterFontSize
+            FooterFontColor          = $Label.ApplyContentMarkingFooterFontColor ?? $Label.FooterFontColor
+            FooterAlignment          = $Label.ApplyContentMarkingFooterAlignment ?? $Label.FooterAlignment
 
-            # Content marking — Watermark
-            WatermarkEnabled         = $Label.WatermarkEnabled
-            WatermarkText            = $Label.WatermarkText
-            WatermarkFontName        = $Label.WatermarkFontName
-            WatermarkFontSize        = $Label.WatermarkFontSize
-            WatermarkFontColor       = $Label.WatermarkFontColor
-            WatermarkLayout          = $Label.WatermarkLayout
+            # Content marking - Watermark
+            WatermarkEnabled         = $Label.ApplyWaterMarkingEnabled ?? $Label.WatermarkEnabled
+            WatermarkText            = $Label.ApplyWaterMarkingText ?? $Label.WatermarkText
+            WatermarkFontName        = $Label.ApplyWaterMarkingFontName ?? $Label.WatermarkFontName
+            WatermarkFontSize        = $Label.ApplyWaterMarkingFontSize ?? $Label.WatermarkFontSize
+            WatermarkFontColor       = $Label.ApplyWaterMarkingFontColor ?? $Label.WatermarkFontColor
+            WatermarkLayout          = $Label.ApplyWaterMarkingLayout ?? $Label.WatermarkLayout
 
             # Encryption
             _HasEncryption                    = $hasEncryption
@@ -189,7 +193,7 @@ function ConvertTo-PolicyExportObject {
             LabelPaths               = $labelPaths
             Priority                 = $Policy.Priority
 
-            # Scoping — logged for manual remapping
+            # Scoping - logged for manual remapping
             ExchangeLocation         = $Policy.ExchangeLocation
             ExchangeLocationException = $Policy.ExchangeLocationException
             ModernGroupLocation      = $Policy.ModernGroupLocation
@@ -209,6 +213,7 @@ function ConvertTo-PolicyExportObject {
 
 function Build-NewLabelParameters {
     [CmdletBinding()]
+    [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)][PSCustomObject]$LabelData,
         [switch]$SkipEncryption,
@@ -225,34 +230,34 @@ function Build-NewLabelParameters {
     if ($LabelData.ContentType) { $params['ContentType'] = $LabelData.ContentType }
     if ($ParentId)              { $params['ParentId']     = $ParentId }
 
-    # Content marking — Header
+    # Content marking - Header
     if ($LabelData.HeaderEnabled) {
-        $params['HeaderEnabled']   = $true
-        if ($LabelData.HeaderText)      { $params['HeaderText']      = $LabelData.HeaderText }
-        if ($LabelData.HeaderFontName)  { $params['HeaderFontName']  = $LabelData.HeaderFontName }
-        if ($LabelData.HeaderFontSize)  { $params['HeaderFontSize']  = $LabelData.HeaderFontSize }
-        if ($LabelData.HeaderFontColor) { $params['HeaderFontColor'] = $LabelData.HeaderFontColor }
-        if ($LabelData.HeaderAlignment) { $params['HeaderAlignment'] = $LabelData.HeaderAlignment }
+        $params['ApplyContentMarkingHeaderEnabled'] = $true
+        if ($LabelData.HeaderText)      { $params['ApplyContentMarkingHeaderText']      = $LabelData.HeaderText }
+        if ($LabelData.HeaderFontName)  { $params['ApplyContentMarkingHeaderFontName']  = $LabelData.HeaderFontName }
+        if ($LabelData.HeaderFontSize)  { $params['ApplyContentMarkingHeaderFontSize']  = $LabelData.HeaderFontSize }
+        if ($LabelData.HeaderFontColor) { $params['ApplyContentMarkingHeaderFontColor'] = $LabelData.HeaderFontColor }
+        if ($LabelData.HeaderAlignment) { $params['ApplyContentMarkingHeaderAlignment'] = $LabelData.HeaderAlignment }
     }
 
-    # Content marking — Footer
+    # Content marking - Footer
     if ($LabelData.FooterEnabled) {
-        $params['FooterEnabled']   = $true
-        if ($LabelData.FooterText)      { $params['FooterText']      = $LabelData.FooterText }
-        if ($LabelData.FooterFontName)  { $params['FooterFontName']  = $LabelData.FooterFontName }
-        if ($LabelData.FooterFontSize)  { $params['FooterFontSize']  = $LabelData.FooterFontSize }
-        if ($LabelData.FooterFontColor) { $params['FooterFontColor'] = $LabelData.FooterFontColor }
-        if ($LabelData.FooterAlignment) { $params['FooterAlignment'] = $LabelData.FooterAlignment }
+        $params['ApplyContentMarkingFooterEnabled'] = $true
+        if ($LabelData.FooterText)      { $params['ApplyContentMarkingFooterText']      = $LabelData.FooterText }
+        if ($LabelData.FooterFontName)  { $params['ApplyContentMarkingFooterFontName']  = $LabelData.FooterFontName }
+        if ($LabelData.FooterFontSize)  { $params['ApplyContentMarkingFooterFontSize']  = $LabelData.FooterFontSize }
+        if ($LabelData.FooterFontColor) { $params['ApplyContentMarkingFooterFontColor'] = $LabelData.FooterFontColor }
+        if ($LabelData.FooterAlignment) { $params['ApplyContentMarkingFooterAlignment'] = $LabelData.FooterAlignment }
     }
 
-    # Content marking — Watermark
+    # Content marking - Watermark
     if ($LabelData.WatermarkEnabled) {
-        $params['WatermarkEnabled'] = $true
-        if ($LabelData.WatermarkText)      { $params['WatermarkText']      = $LabelData.WatermarkText }
-        if ($LabelData.WatermarkFontName)  { $params['WatermarkFontName']  = $LabelData.WatermarkFontName }
-        if ($LabelData.WatermarkFontSize)  { $params['WatermarkFontSize']  = $LabelData.WatermarkFontSize }
-        if ($LabelData.WatermarkFontColor) { $params['WatermarkFontColor'] = $LabelData.WatermarkFontColor }
-        if ($LabelData.WatermarkLayout)    { $params['WatermarkLayout']    = $LabelData.WatermarkLayout }
+        $params['ApplyWaterMarkingEnabled'] = $true
+        if ($LabelData.WatermarkText)      { $params['ApplyWaterMarkingText']      = $LabelData.WatermarkText }
+        if ($LabelData.WatermarkFontName)  { $params['ApplyWaterMarkingFontName']  = $LabelData.WatermarkFontName }
+        if ($LabelData.WatermarkFontSize)  { $params['ApplyWaterMarkingFontSize']  = $LabelData.WatermarkFontSize }
+        if ($LabelData.WatermarkFontColor) { $params['ApplyWaterMarkingFontColor'] = $LabelData.WatermarkFontColor }
+        if ($LabelData.WatermarkLayout)    { $params['ApplyWaterMarkingLayout']    = $LabelData.WatermarkLayout }
     }
 
     # Encryption
@@ -283,6 +288,7 @@ function Build-NewLabelParameters {
 
 function Build-NewLabelPolicyParameters {
     [CmdletBinding()]
+    [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)][PSCustomObject]$PolicyData,
         [hashtable]$LabelPathToGuid = @{}
