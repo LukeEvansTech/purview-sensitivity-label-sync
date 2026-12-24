@@ -47,10 +47,10 @@ Describe 'Export then import' {
         Set-StubTenant
         $null = Invoke-Import -Path $folder
 
-        $created = @(Get-StubCall 'New-Label')
-        $created.DisplayName | Should -Be @('Internal', 'Confidential', 'Staff', 'Staff')
-        $created[2].ParentId | Should -Not -Be $created[3].ParentId
-        $created.ParentId | Should -Not -Contain $parentA.Guid.ToString()
+        $internal, $confidential, $confidentialStaff, $internalStaff = Get-StubCreatedLabel
+        $internal.DisplayName, $confidential.DisplayName | Should -Be @('Internal', 'Confidential')
+        $confidentialStaff.ParentId | Should -Be $confidential.Guid
+        $internalStaff.ParentId | Should -Be $internal.Guid
     }
 
     It 'applies advanced settings after creating the label' {
@@ -66,9 +66,8 @@ Describe 'Export then import' {
         Set-StubTenant
         $null = Invoke-Import -Path $folder
 
-        $labels = (Get-StubCall 'New-LabelPolicy').Labels
-        $labels.Count | Should -Be 2
-        $labels | Should -Not -Contain $childB.Guid.ToString()
+        $created = @(Get-StubCreatedLabel)
+        (Get-StubCall 'New-LabelPolicy').Labels | Should -Be @($created[3].Guid, $created[1].Guid)
     }
 
     It 'creates nothing when everything already exists' {

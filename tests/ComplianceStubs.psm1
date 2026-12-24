@@ -7,6 +7,7 @@
 param()
 
 $script:Calls = [System.Collections.Generic.List[pscustomobject]]::new()
+$script:Created = [System.Collections.Generic.List[pscustomobject]]::new()
 $script:Labels = @()
 $script:Policies = @()
 $script:FailOn = @()
@@ -15,6 +16,7 @@ $script:FailOn = @()
 function Set-StubTenant {
     param([object[]]$Label = @(), [object[]]$Policy = @(), [string[]]$FailOn = @())
     $script:Calls.Clear()
+    $script:Created.Clear()
     $script:Labels = $Label
     $script:Policies = $Policy
     $script:FailOn = $FailOn
@@ -25,6 +27,9 @@ function Get-StubCall {
     param([Parameter(Mandatory)][string]$Name)
     $script:Calls | Where-Object Name -EQ $Name | ForEach-Object Bound
 }
+
+# Returns the labels New-Label made, in order.
+function Get-StubCreatedLabel { $script:Created }
 
 function Add-StubCall {
     param([string]$Name, [System.Collections.IDictionary]$Bound)
@@ -88,7 +93,8 @@ function New-Label {
     )
     Add-StubCall 'New-Label' $PSBoundParameters
     if ($DisplayName -in $script:FailOn) { throw "New-Label refused '$DisplayName'" }
-    [pscustomobject]@{ Guid = [guid]::NewGuid(); DisplayName = $DisplayName; ParentId = $ParentId }
+    $script:Created.Add([pscustomobject]@{ Guid = [guid]::NewGuid(); DisplayName = $DisplayName; ParentId = $ParentId })
+    $script:Created[-1]
 }
 
 function Set-Label {
