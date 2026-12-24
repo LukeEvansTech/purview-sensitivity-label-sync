@@ -173,3 +173,30 @@ Describe '-WhatIf preview' {
         $log | Should -Not -Match 'not found in target tenant'
     }
 }
+
+Describe 'An export with nothing in it' {
+    It 'imports labels when the source tenant had no policies' {
+        $folder = Join-Path $TestDrive 'no-policies'
+        Set-StubTenant -Label (New-TenantLabel 'Public')
+        Invoke-Export -Path $folder
+        Set-StubTenant
+        $log = Invoke-Import -Path $folder
+
+        @(Get-StubCall 'New-Label').DisplayName | Should -Be 'Public'
+        Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
+        $log | Should -Match 'Phase 3: Policies \(0\)'
+    }
+
+    It 'imports nothing from <Name>' -ForEach @(
+        @{ Name = 'an empty file'; Content = '' }
+        @{ Name = 'an empty list'; Content = '[]' }
+    ) {
+        $folder = (New-Item -Path (Join-Path $TestDrive ([guid]::NewGuid())) -ItemType Directory).FullName
+        Set-Content -Path (Join-Path $folder 'labels.json') -Value $Content -NoNewline
+        Set-StubTenant
+        $log = Invoke-Import -Path $folder
+
+        Get-StubCall 'New-Label' | Should -BeNullOrEmpty
+        $log | Should -Match 'Loaded 0 label'
+    }
+}

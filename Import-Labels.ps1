@@ -56,12 +56,9 @@ if (-not (Test-Path $labelsPath)) {
     throw "Labels file not found: $labelsPath"
 }
 
-$labelData = Get-Content -Path $labelsPath -Raw | ConvertFrom-Json
-
-# Handle single-object JSON (ConvertFrom-Json doesn't wrap single objects in an array)
-if ($labelData -isnot [System.Collections.IEnumerable] -or $labelData -is [string]) {
-    $labelData = @($labelData)
-}
+# @() keeps a single object countable. An export of nothing is an empty file, which
+# ConvertFrom-Json rejects, so filter it out rather than import one null label.
+$labelData = @(Get-Content -Path $labelsPath -Raw | Where-Object { $_ } | ConvertFrom-Json)
 
 Write-Log "Loaded $($labelData.Count) label(s) from $labelsPath" -Level INFO
 
@@ -206,10 +203,7 @@ else {
         Write-Log "Policies file not found: $policiesPath — skipping policy import" -Level WARN
     }
     else {
-        $policyData = Get-Content -Path $policiesPath -Raw | ConvertFrom-Json
-        if ($policyData -isnot [System.Collections.IEnumerable] -or $policyData -is [string]) {
-            $policyData = @($policyData)
-        }
+        $policyData = @(Get-Content -Path $policiesPath -Raw | Where-Object { $_ } | ConvertFrom-Json)
 
         Write-Log "`n--- Phase 3: Policies ($($policyData.Count)) ---" -Level INFO
 
