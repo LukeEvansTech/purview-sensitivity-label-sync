@@ -30,7 +30,7 @@ Open `label-policies.json` and check:
 .\Import-Labels.ps1 -UserPrincipalName admin@target-tenant.com -WhatIf
 ```
 
-This connects to the target tenant and logs what _would_ happen without making any changes.
+This logs what _would_ be created without connecting to the target tenant, so it also lists labels that already exist there.
 
 ## 4. Import to target tenant
 

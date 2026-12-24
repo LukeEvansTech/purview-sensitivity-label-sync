@@ -18,7 +18,7 @@ Read `README.md` before changing anything: it holds the prerequisites, file stru
 ## Key design decisions (non-obvious)
 
 - **Policy label references resolve by both GUID and Name** — the export builds two lookup tables (`guidToLabelPath` + `nameToLabelPath`). See `Export-Labels.ps1` and `ConvertTo-PolicyExportObject`.
-- **`@(...)` around each `ConvertFrom-Json`** — `Import-Labels.ps1` needs it because one exported label or policy comes back as a bare object, and none comes back as nothing. The `Where-Object { $_ }` before it drops the empty file that an export of nothing writes. Removing either breaks those imports.
+- **`Where-Object { $_ }` before each `ConvertFrom-Json`** — an export of nothing writes an empty file, which `ConvertFrom-Json` rejects. Without the filter `Import-Labels.ps1` cannot import a tenant that has no labels or no policies.
 - **`Get-Label -IncludeDetailedLabelActions` is load-bearing** — the flag in `Export-Labels.ps1` is what populates content-marking and encryption properties. Without it the export still succeeds but silently produces labels with empty `HeaderText`/`WatermarkText`/`Encryption*` fields. Don't drop it.
 
 ## Testing / verification
