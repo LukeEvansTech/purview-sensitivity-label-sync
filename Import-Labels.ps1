@@ -116,6 +116,8 @@ foreach ($label in $parentData) {
     $params = Build-NewLabelParameters -LabelData $label -SkipEncryption:$SkipEncryption
 
     if ($WhatIfPreference) {
+        # Stand-in GUIDs, so the sub-label and policy previews can find this label
+        $targetParentDnToGuid[$dn] = $targetLabelPathToGuid[$path] = [Guid]::Empty.ToString()
         Write-Log "WHATIF: Would create parent label '$dn'" -Level INFO
         Write-Log "  Parameters: $($params.Keys -join ', ')" -Level INFO
         continue
@@ -167,6 +169,7 @@ foreach ($label in $childData) {
     $params = Build-NewLabelParameters -LabelData $label -SkipEncryption:$SkipEncryption -ParentId $parentGuid
 
     if ($WhatIfPreference) {
+        $targetLabelPathToGuid[$path] = [Guid]::Empty.ToString()
         Write-Log "WHATIF: Would create sub-label '$path'" -Level INFO
         Write-Log "  Parameters: $($params.Keys -join ', ')" -Level INFO
         continue

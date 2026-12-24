@@ -158,3 +158,18 @@ Describe 'Content marking' {
         $created.ApplyWaterMarkingLayout | Should -Be 'Diagonal'
     }
 }
+
+Describe '-WhatIf preview' {
+    It 'shows sub-labels and policies as they would be created' {
+        $folder = Join-Path $TestDrive 'preview'
+        $parent = New-TenantLabel 'Confidential'
+        $child = New-TenantLabel 'Staff' -ParentId $parent.Guid
+        Set-StubTenant -Label $parent, $child -Policy ([pscustomobject]@{ Name = 'Global'; Guid = [guid]::NewGuid(); Labels = @($child.Guid) })
+        Invoke-Export -Path $folder
+        $log = Invoke-Import -Path $folder -Option @{ WhatIf = $true }
+
+        $log | Should -Match ([regex]::Escape("WHATIF: Would create sub-label 'Confidential\Staff'"))
+        $log | Should -Match "WHATIF: Would create policy 'Global'"
+        $log | Should -Not -Match 'not found in target tenant'
+    }
+}
