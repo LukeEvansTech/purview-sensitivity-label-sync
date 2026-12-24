@@ -1,0 +1,135 @@
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot 'ComplianceStubs.psm1') -Force
+    $exportScript = Join-Path $PSScriptRoot '..' 'Export-Labels.ps1'
+    $importScript = Join-Path $PSScriptRoot '..' 'Import-Labels.ps1'
+
+    function New-TenantLabel {
+        param([string]$DisplayName, [object]$ParentId = [guid]::Empty, [int]$Priority = 0, [hashtable]$Extra = @{})
+        [pscustomobject](@{
+                DisplayName = $DisplayName; Name = "name-$DisplayName"; Tooltip = 'tip'
+                Guid = [guid]::NewGuid(); ParentId = $ParentId; Priority = $Priority
+            } + $Extra)
+    }
+
+    function Invoke-Export {
+        param([string]$Path)
+        & $exportScript -UserPrincipalName 'admin@source.example' -OutputDir $Path 6> $null
+    }
+
+    function Invoke-Import {
+        param([string]$Path, [hashtable]$Option = @{})
+        & $importScript -UserPrincipalName 'admin@target.example' -InputDir $Path @Option 6> $null
+        Get-Content -Path (Join-Path $Path 'import-log.txt') -Raw
+    }
+}
+
+Describe 'Export then import' {
+    BeforeAll {
+        $parentA = New-TenantLabel 'Confidential' -Priority 1 -Extra @{ AdvancedSettings = @{ color = '#FF0000' } }
+        $parentB = New-TenantLabel 'Internal' -Priority 0
+        $childA = New-TenantLabel 'Staff' -ParentId $parentA.Guid -Priority 2
+        $childB = New-TenantLabel 'Staff' -ParentId $parentB.Guid -Priority 3
+        $policy = [pscustomobject]@{
+            Name = 'Global'; Guid = [guid]::NewGuid(); Labels = @($childB.Guid, 'name-Confidential'); ExchangeLocation = 'All'
+        }
+        $folder = Join-Path $TestDrive 'full'
+        Set-StubTenant -Label $childA, $parentA, $childB, $parentB -Policy $policy
+        Invoke-Export -Path $folder
+    }
+
+    It 'exports parents before sub-labels, each group by priority' {
+        $labels = Get-Content -Path (Join-Path $folder 'labels.json') -Raw | ConvertFrom-Json
+
+        $labels._LabelPath | Should -Be @('Internal', 'Confidential', 'Confidential\Staff', 'Internal\Staff')
+    }
+
+    It 'creates each sub-label under its own parent in the target tenant' {
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder
+
+        $created = @(Get-StubCall 'New-Label')
+        $created.DisplayName | Should -Be @('Internal', 'Confidential', 'Staff', 'Staff')
+        $created[2].ParentId | Should -Not -Be $created[3].ParentId
+        $created.ParentId | Should -Not -Contain $parentA.Guid.ToString()
+    }
+
+    It 'applies advanced settings after creating the label' {
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder
+
+        $applied = @(Get-StubCall 'Set-Label')
+        $applied.Count | Should -Be 1
+        $applied[0].AdvancedSettings.color | Should -Be '#FF0000'
+    }
+
+    It 'points the policy at the labels it just created' {
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder
+
+        $labels = (Get-StubCall 'New-LabelPolicy').Labels
+        $labels.Count | Should -Be 2
+        $labels | Should -Not -Contain $childB.Guid.ToString()
+    }
+
+    It 'creates nothing when everything already exists' {
+        Set-StubTenant -Label $parentA, $parentB, $childA, $childB -Policy $policy
+        $log = Invoke-Import -Path $folder
+
+        Get-StubCall 'New-Label' | Should -BeNullOrEmpty
+        Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
+        ([regex]::Matches($log, '\[SKIP\]')).Count | Should -Be 5
+    }
+
+    It 'carries on after a label fails, but skips the sub-labels of a failed parent' {
+        Set-StubTenant -FailOn 'Confidential'
+        $log = Invoke-Import -Path $folder
+
+        @(Get-StubCall 'New-Label').DisplayName | Should -Be @('Internal', 'Confidential', 'Staff')
+        $log | Should -Match "FAILED to create parent label 'Confidential'"
+        $log | Should -Match "parent 'Confidential' not found"
+    }
+
+    It 'changes nothing and does not connect with -WhatIf' {
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder -Option @{ WhatIf = $true }
+
+        foreach ($cmdlet in 'Connect-IPPSSession', 'New-Label', 'Set-Label', 'New-LabelPolicy', 'Set-LabelPolicy') {
+            Get-StubCall $cmdlet | Should -BeNullOrEmpty -Because "$cmdlet must not run"
+        }
+    }
+
+    It 'leaves policies alone with -SkipPolicies' {
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
+
+        Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Export' {
+    It 'asks for the detailed actions, without which markings come back empty' {
+        Set-StubTenant -Label (New-TenantLabel 'Public')
+        Invoke-Export -Path (Join-Path $TestDrive 'detail')
+
+        @(Get-StubCall 'Get-Label' | Where-Object IncludeDetailedLabelActions).Count | Should -Be 1
+    }
+}
+
+Describe 'Import' {
+    It 'handles a file with a single label' {
+        $folder = Join-Path $TestDrive 'single'
+        Set-StubTenant -Label (New-TenantLabel 'Public')
+        Invoke-Export -Path $folder
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
+
+        @(Get-StubCall 'New-Label').DisplayName | Should -Be 'Public'
+    }
+
+    It 'stops before connecting when labels.json is missing' {
+        Set-StubTenant
+        { Invoke-Import -Path (Join-Path $TestDrive 'nowhere') } | Should -Throw 'Labels file not found*'
+
+        Get-StubCall 'Connect-IPPSSession' | Should -BeNullOrEmpty
+    }
+}

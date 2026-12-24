@@ -23,7 +23,7 @@ Read `README.md` before changing anything: it holds the prerequisites, file stru
 
 ## Testing / verification
 
-There is no Pester suite; CI lints every pull request. Verify a change with the `-WhatIf` preview and the re-run check in `README.md`.
+Run `Invoke-Pester -Path ./tests` (offline; `tests/ComplianceStubs.psm1` stands in for the tenant). The stubs declare only documented parameters, so a parameter the real cmdlet would reject fails there too: add new ones from the cmdlet's reference page. Then verify against a tenant with the `-WhatIf` preview and the re-run check in `README.md`.
 
 - The saved log files (`export-log.txt` / `import-log.txt`) are the primary signal; `Write-Log` entries are both printed and buffered for `Save-Log` to flush at the end.
 

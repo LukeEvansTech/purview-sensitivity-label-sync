@@ -89,6 +89,15 @@ Re-run the import to confirm idempotency — all labels should show as `SKIP`.
 
 All phases are idempotent — existing labels/policies (matched by `_LabelPath`/`Name`) are skipped.
 
+## Running the tests
+
+The Pester tests run offline: `tests/ComplianceStubs.psm1` stands in for the Security & Compliance cmdlets, so they need no tenant and no `ExchangeOnlineManagement` module.
+
+```powershell
+Install-Module Pester -MinimumVersion 5.5.0
+Invoke-Pester -Path ./tests
+```
+
 ## File Structure
 
 ```text
@@ -96,6 +105,7 @@ purview-sensitivity-label-sync/
   LabelHelpers.psm1     # Shared module (connection, logging, property mapping)
   Export-Labels.ps1      # Export labels + policies to JSON
   Import-Labels.ps1      # Import labels + policies from JSON
+  tests/                 # Offline Pester tests
   README.md              # This file
   AGENTS.md              # Project context for AI assistants
   export/                # Default output directory
