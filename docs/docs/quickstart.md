@@ -40,7 +40,7 @@ This logs what _would_ be created without connecting to the target tenant, so it
 ```
 
 !!! warning "Encryption"
-    Use `-SkipEncryption` unless you've specifically configured RMS/encryption in the target tenant. RMS keys and templates are tenant-specific and don't transfer.
+Use `-SkipEncryption` unless you've specifically configured RMS/encryption in the target tenant. RMS keys and templates are tenant-specific and don't transfer.
 
 ## 5. Verify
 

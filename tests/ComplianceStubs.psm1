@@ -114,5 +114,3 @@ function Set-LabelPolicy {
     param([string]$Identity, [hashtable]$AdvancedSettings)
     Add-StubCall 'Set-LabelPolicy' $PSBoundParameters
 }
-
-Export-ModuleMember -Function '*-Stub*', 'Connect-IPPSSession', '*-Label', '*-LabelPolicy'
