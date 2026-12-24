@@ -1,6 +1,10 @@
 # Offline stand-ins for the Security & Compliance cmdlets the scripts call.
 # The parameters are the documented ones, so a call the real cmdlet would
 # reject fails here too: https://learn.microsoft.com/powershell/module/exchangepowershell/new-label
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '', Justification = 'Copies the shape of the real cmdlets')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseOutputTypeCorrectly', '', Justification = 'Copies the shape of the real cmdlets')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSProvideCommentHelp', '', Justification = 'Copies the shape of the real cmdlets')]
+param()
 
 $script:Calls = [System.Collections.Generic.List[pscustomobject]]::new()
 $script:Labels = @()

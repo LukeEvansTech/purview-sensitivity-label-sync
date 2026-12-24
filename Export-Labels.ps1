@@ -89,7 +89,7 @@ foreach ($lbl in $parentLabels) {
     $exportLabels += $exported
 
     if ($exported._HasEncryption) {
-        Write-Log "  Label '$($exported.DisplayName)' has encryption — review before importing to another tenant" -Level WARN
+        Write-Log "  Label '$($exported.DisplayName)' has encryption - review before importing to another tenant" -Level WARN
     }
 }
 

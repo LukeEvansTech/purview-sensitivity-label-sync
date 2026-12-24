@@ -43,7 +43,7 @@ Import-Module (Join-Path $PSScriptRoot 'LabelHelpers.psm1') -Force
 
 Write-Log "=== Sensitivity Label Import ===" -Level INFO
 Write-Log "Input directory: $InputDir" -Level INFO
-if ($WhatIfPreference) { Write-Log "*** WhatIf mode — no changes will be made ***" -Level WARN }
+if ($WhatIfPreference) { Write-Log "*** WhatIf mode - no changes will be made ***" -Level WARN }
 if ($SkipEncryption)   { Write-Log "Encryption settings will be skipped" -Level WARN }
 if ($SkipPolicies)     { Write-Log "Policy import will be skipped" -Level WARN }
 
@@ -106,7 +106,7 @@ foreach ($label in $parentData) {
     $path = $label._LabelPath
 
     if ($existingLabelsByPath.ContainsKey($path)) {
-        Write-Log "SKIP parent '$dn' — already exists in target tenant" -Level SKIP
+        Write-Log "SKIP parent '$dn' - already exists in target tenant" -Level SKIP
         continue
     }
 
@@ -152,14 +152,14 @@ foreach ($label in $childData) {
     $path = $label._LabelPath
 
     if ($existingLabelsByPath.ContainsKey($path)) {
-        Write-Log "SKIP sub-label '$path' — already exists in target tenant" -Level SKIP
+        Write-Log "SKIP sub-label '$path' - already exists in target tenant" -Level SKIP
         continue
     }
 
     # Resolve parent GUID in target tenant
     $parentGuid = $targetParentDnToGuid[$parentDn]
     if (-not $parentGuid) {
-        Write-Log "  SKIP sub-label '$path' — parent '$parentDn' not found in target tenant" -Level ERROR
+        Write-Log "  SKIP sub-label '$path' - parent '$parentDn' not found in target tenant" -Level ERROR
         continue
     }
 
@@ -196,11 +196,11 @@ foreach ($label in $childData) {
 
 # --- Phase 3: Policies ---
 if ($SkipPolicies) {
-    Write-Log "`n--- Phase 3: Policies — SKIPPED ---" -Level WARN
+    Write-Log "`n--- Phase 3: Policies - SKIPPED ---" -Level WARN
 }
 else {
     if (-not (Test-Path $policiesPath)) {
-        Write-Log "Policies file not found: $policiesPath — skipping policy import" -Level WARN
+        Write-Log "Policies file not found: $policiesPath - skipping policy import" -Level WARN
     }
     else {
         $policyData = @(Get-Content -Path $policiesPath -Raw | Where-Object { $_ } | ConvertFrom-Json)
@@ -220,7 +220,7 @@ else {
             $pName = $policy.Name
 
             if ($existingPolicies.ContainsKey($pName)) {
-                Write-Log "SKIP policy '$pName' — already exists in target tenant" -Level SKIP
+                Write-Log "SKIP policy '$pName' - already exists in target tenant" -Level SKIP
                 continue
             }
 
@@ -234,7 +234,7 @@ else {
 
             Write-Log "Creating policy '$pName'..." -Level INFO
             try {
-                $newPolicy = New-LabelPolicy @params
+                $null = New-LabelPolicy @params
                 Write-Log "  Created policy '$pName'" -Level SUCCESS
 
                 # Apply AdvancedSettings via Set-LabelPolicy

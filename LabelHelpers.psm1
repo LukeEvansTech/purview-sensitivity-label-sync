@@ -4,6 +4,10 @@
 .SYNOPSIS
     Shared helpers for sensitivity label export/import between M365 tenants.
 #>
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'Coloured progress for the person running it')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidOverwritingBuiltInCmdlets', '', Justification = 'Private to this module and its two scripts')]
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseSingularNouns', '', Justification = 'They build a set of parameters')]
+param()
 
 # Module-level log buffer
 $script:LogEntries = [System.Collections.Generic.List[string]]::new()
@@ -107,7 +111,7 @@ function ConvertTo-LabelExportObject {
             ParentLabelDisplayName   = $parentDisplayName
             _LabelPath               = $labelPath
 
-            # Content marking — Header
+            # Content marking - Header
             HeaderEnabled            = $Label.HeaderEnabled
             HeaderText               = $Label.HeaderText
             HeaderFontName           = $Label.HeaderFontName
@@ -115,7 +119,7 @@ function ConvertTo-LabelExportObject {
             HeaderFontColor          = $Label.HeaderFontColor
             HeaderAlignment          = $Label.HeaderAlignment
 
-            # Content marking — Footer
+            # Content marking - Footer
             FooterEnabled            = $Label.FooterEnabled
             FooterText               = $Label.FooterText
             FooterFontName           = $Label.FooterFontName
@@ -123,7 +127,7 @@ function ConvertTo-LabelExportObject {
             FooterFontColor          = $Label.FooterFontColor
             FooterAlignment          = $Label.FooterAlignment
 
-            # Content marking — Watermark
+            # Content marking - Watermark
             WatermarkEnabled         = $Label.WatermarkEnabled
             WatermarkText            = $Label.WatermarkText
             WatermarkFontName        = $Label.WatermarkFontName
@@ -189,7 +193,7 @@ function ConvertTo-PolicyExportObject {
             LabelPaths               = $labelPaths
             Priority                 = $Policy.Priority
 
-            # Scoping — logged for manual remapping
+            # Scoping - logged for manual remapping
             ExchangeLocation         = $Policy.ExchangeLocation
             ExchangeLocationException = $Policy.ExchangeLocationException
             ModernGroupLocation      = $Policy.ModernGroupLocation
@@ -209,6 +213,7 @@ function ConvertTo-PolicyExportObject {
 
 function Build-NewLabelParameters {
     [CmdletBinding()]
+    [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)][PSCustomObject]$LabelData,
         [switch]$SkipEncryption,
@@ -225,7 +230,7 @@ function Build-NewLabelParameters {
     if ($LabelData.ContentType) { $params['ContentType'] = $LabelData.ContentType }
     if ($ParentId)              { $params['ParentId']     = $ParentId }
 
-    # Content marking — Header
+    # Content marking - Header
     if ($LabelData.HeaderEnabled) {
         $params['ApplyContentMarkingHeaderEnabled'] = $true
         if ($LabelData.HeaderText)      { $params['ApplyContentMarkingHeaderText']      = $LabelData.HeaderText }
@@ -235,7 +240,7 @@ function Build-NewLabelParameters {
         if ($LabelData.HeaderAlignment) { $params['ApplyContentMarkingHeaderAlignment'] = $LabelData.HeaderAlignment }
     }
 
-    # Content marking — Footer
+    # Content marking - Footer
     if ($LabelData.FooterEnabled) {
         $params['ApplyContentMarkingFooterEnabled'] = $true
         if ($LabelData.FooterText)      { $params['ApplyContentMarkingFooterText']      = $LabelData.FooterText }
@@ -245,7 +250,7 @@ function Build-NewLabelParameters {
         if ($LabelData.FooterAlignment) { $params['ApplyContentMarkingFooterAlignment'] = $LabelData.FooterAlignment }
     }
 
-    # Content marking — Watermark
+    # Content marking - Watermark
     if ($LabelData.WatermarkEnabled) {
         $params['ApplyWaterMarkingEnabled'] = $true
         if ($LabelData.WatermarkText)      { $params['ApplyWaterMarkingText']      = $LabelData.WatermarkText }
@@ -283,6 +288,7 @@ function Build-NewLabelParameters {
 
 function Build-NewLabelPolicyParameters {
     [CmdletBinding()]
+    [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)][PSCustomObject]$PolicyData,
         [hashtable]$LabelPathToGuid = @{}

@@ -1,10 +1,13 @@
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '', Justification = 'Pester shares BeforeAll variables with the tests')]
+param()
+
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'ComplianceStubs.psm1') -Force
-    Import-Module (Join-Path $PSScriptRoot '..' 'LabelHelpers.psm1') -Force
+    Import-Module "$PSScriptRoot/../LabelHelpers.psm1" -Force
     Mock Write-Host -ModuleName LabelHelpers { }
 
     function Get-SavedLog {
-        $path = Join-Path $TestDrive 'logs' 'log.txt'
+        $path = "$TestDrive/logs/log.txt"
         Save-Log -Path $path
         Get-Content -Path $path -Raw
     }

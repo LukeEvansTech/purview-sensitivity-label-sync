@@ -1,9 +1,9 @@
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot 'ComplianceStubs.psm1') -Force
-    $exportScript = Join-Path $PSScriptRoot '..' 'Export-Labels.ps1'
-    $importScript = Join-Path $PSScriptRoot '..' 'Import-Labels.ps1'
+    $exportScript = "$PSScriptRoot/../Export-Labels.ps1"
+    $importScript = "$PSScriptRoot/../Import-Labels.ps1"
 
-    function New-TenantLabel {
+    function Get-FakeLabel {
         param([string]$DisplayName, [object]$ParentId = [guid]::Empty, [int]$Priority = 0, [hashtable]$Extra = @{})
         [pscustomobject](@{
                 DisplayName = $DisplayName; Name = "name-$DisplayName"; Tooltip = 'tip'
@@ -25,10 +25,10 @@ BeforeAll {
 
 Describe 'Export then import' {
     BeforeAll {
-        $parentA = New-TenantLabel 'Confidential' -Priority 1 -Extra @{ AdvancedSettings = @{ color = '#FF0000' } }
-        $parentB = New-TenantLabel 'Internal' -Priority 0
-        $childA = New-TenantLabel 'Staff' -ParentId $parentA.Guid -Priority 2
-        $childB = New-TenantLabel 'Staff' -ParentId $parentB.Guid -Priority 3
+        $parentA = Get-FakeLabel 'Confidential' -Priority 1 -Extra @{ AdvancedSettings = @{ color = '#FF0000' } }
+        $parentB = Get-FakeLabel 'Internal' -Priority 0
+        $childA = Get-FakeLabel 'Staff' -ParentId $parentA.Guid -Priority 2
+        $childB = Get-FakeLabel 'Staff' -ParentId $parentB.Guid -Priority 3
         $policy = [pscustomobject]@{
             Name = 'Global'; Guid = [guid]::NewGuid(); Labels = @($childB.Guid, 'name-Confidential'); ExchangeLocation = 'All'
         }
@@ -108,7 +108,7 @@ Describe 'Export then import' {
 
 Describe 'Export' {
     It 'asks for the detailed actions, without which markings come back empty' {
-        Set-StubTenant -Label (New-TenantLabel 'Public')
+        Set-StubTenant -Label (Get-FakeLabel 'Public')
         Invoke-Export -Path (Join-Path $TestDrive 'detail')
 
         @(Get-StubCall 'Get-Label' | Where-Object IncludeDetailedLabelActions).Count | Should -Be 1
@@ -118,7 +118,7 @@ Describe 'Export' {
 Describe 'Import' {
     It 'handles a file with a single label' {
         $folder = Join-Path $TestDrive 'single'
-        Set-StubTenant -Label (New-TenantLabel 'Public')
+        Set-StubTenant -Label (Get-FakeLabel 'Public')
         Invoke-Export -Path $folder
         Set-StubTenant
         $null = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
@@ -142,7 +142,7 @@ Describe 'Content marking' {
             WatermarkEnabled = $true; WatermarkText = 'Draft'; WatermarkLayout = 'Diagonal'
         }
         $folder = Join-Path $TestDrive 'marking'
-        Set-StubTenant -Label (New-TenantLabel 'Marked' -Extra $marking)
+        Set-StubTenant -Label (Get-FakeLabel 'Marked' -Extra $marking)
         Invoke-Export -Path $folder
         Set-StubTenant
         $log = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
@@ -162,8 +162,8 @@ Describe 'Content marking' {
 Describe '-WhatIf preview' {
     It 'shows sub-labels and policies as they would be created' {
         $folder = Join-Path $TestDrive 'preview'
-        $parent = New-TenantLabel 'Confidential'
-        $child = New-TenantLabel 'Staff' -ParentId $parent.Guid
+        $parent = Get-FakeLabel 'Confidential'
+        $child = Get-FakeLabel 'Staff' -ParentId $parent.Guid
         Set-StubTenant -Label $parent, $child -Policy ([pscustomobject]@{ Name = 'Global'; Guid = [guid]::NewGuid(); Labels = @($child.Guid) })
         Invoke-Export -Path $folder
         $log = Invoke-Import -Path $folder -Option @{ WhatIf = $true }
@@ -177,7 +177,7 @@ Describe '-WhatIf preview' {
 Describe 'An export with nothing in it' {
     It 'imports labels when the source tenant had no policies' {
         $folder = Join-Path $TestDrive 'no-policies'
-        Set-StubTenant -Label (New-TenantLabel 'Public')
+        Set-StubTenant -Label (Get-FakeLabel 'Public')
         Invoke-Export -Path $folder
         Set-StubTenant
         $log = Invoke-Import -Path $folder
