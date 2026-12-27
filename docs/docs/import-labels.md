@@ -4,13 +4,13 @@ Imports sensitivity labels and label policies into an M365 tenant from exported 
 
 ## Parameters
 
-| Parameter | Required | Default | Description |
-|-----------|----------|---------|-------------|
-| `-UserPrincipalName` | Yes | N/A | UPN of a Compliance Administrator in the target tenant |
-| `-InputDir` | No | `.\export` | Directory containing `labels.json` and `label-policies.json` |
-| `-SkipEncryption` | No | `$false` | Skip encryption settings when creating labels |
-| `-SkipPolicies` | No | `$false` | Skip importing label policies |
-| `-WhatIf` | No | `$false` | Preview changes without creating anything |
+| Parameter            | Required | Default    | Description                                                  |
+| -------------------- | -------- | ---------- | ------------------------------------------------------------ |
+| `-UserPrincipalName` | Yes      | N/A        | UPN of a Compliance Administrator in the target tenant       |
+| `-InputDir`          | No       | `.\export` | Directory containing `labels.json` and `label-policies.json` |
+| `-SkipEncryption`    | No       | `$false`   | Skip encryption settings when creating labels                |
+| `-SkipPolicies`      | No       | `$false`   | Skip importing label policies                                |
+| `-WhatIf`            | No       | `$false`   | Preview changes without creating anything                    |
 
 ## Usage
 
