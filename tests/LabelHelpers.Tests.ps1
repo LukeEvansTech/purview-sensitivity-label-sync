@@ -95,14 +95,33 @@ Describe 'Build-NewLabelParameters' {
 }
 
 Describe 'Build-NewLabelPolicyParameters' {
-    It 'uses the target GUIDs and leaves out labels the target does not have' {
-        $policy = [pscustomobject]@{ Name = 'Global'; LabelPaths = @('Public', 'UNRESOLVED:x', 'Missing'); ExchangeLocation = @('hr@contoso.com') }
+    It 'uses the target GUIDs and flags scoping for manual remapping' {
+        $policy = [pscustomobject]@{ Name = 'Global'; LabelPaths = @('Public'); ExchangeLocation = @('hr@contoso.com') }
 
         $result = Build-NewLabelPolicyParameters -PolicyData $policy -LabelPathToGuid @{ Public = 'guid-9' }
 
         $result.Labels | Should -Be @('guid-9')
         $result.Keys | Should -Not -Contain 'ExchangeLocation'
         Get-SavedLog | Should -Match 'needs manual remapping: hr@contoso.com'
+    }
+
+    It 'returns no parameters if any requested label is unresolved' {
+        $policy = [pscustomobject]@{ Name = 'Global'; LabelPaths = @('Public', 'UNRESOLVED:x', 'Missing', $null) }
+
+        $result = Build-NewLabelPolicyParameters -PolicyData $policy -LabelPathToGuid @{ Public = 'guid-9' }
+
+        $result | Should -BeNullOrEmpty
+        Get-SavedLog | Should -Match "DEFER policy 'Global'.*UNRESOLVED:x, Missing, <empty>"
+    }
+
+    It 'keeps an intentionally empty label list' {
+        $policy = [pscustomobject]@{ Name = 'Empty'; LabelPaths = @() }
+
+        $result = Build-NewLabelPolicyParameters -PolicyData $policy
+
+        $result.Name | Should -Be 'Empty'
+        $result.Keys | Should -Contain 'Labels'
+        $result.Labels.Count | Should -Be 0
     }
 }
 

@@ -44,7 +44,7 @@ Builds a splatting hashtable for `New-Label` from an exported label object. Supp
 
 ### Build-NewLabelPolicyParameters
 
-Builds a splatting hashtable for `New-LabelPolicy` from an exported policy object. Resolves `LabelPaths` to target-tenant GUIDs using a `LabelPathToGuid` hashtable.
+Builds a splatting hashtable for `New-LabelPolicy` from an exported policy object. Resolves `LabelPaths` to target-tenant GUIDs using a `LabelPathToGuid` hashtable. If any path cannot be resolved, the helper logs the missing paths and returns no parameters. The `-Preview` switch marks that log entry as a preview.
 
 ## Exported functions
 

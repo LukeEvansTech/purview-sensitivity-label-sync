@@ -224,7 +224,8 @@ else {
                 continue
             }
 
-            $params = Build-NewLabelPolicyParameters -PolicyData $policy -LabelPathToGuid $targetLabelPathToGuid
+            $params = Build-NewLabelPolicyParameters -PolicyData $policy -LabelPathToGuid $targetLabelPathToGuid -Preview:$WhatIfPreference
+            if ($null -eq $params) { continue }
 
             if ($WhatIfPreference) {
                 Write-Log "WHATIF: Would create policy '$pName'" -Level INFO
