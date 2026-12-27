@@ -79,13 +79,33 @@ Describe 'Export then import' {
         ([regex]::Matches($log, '\[SKIP\]')).Count | Should -Be 5
     }
 
-    It 'carries on after a label fails, but skips the sub-labels of a failed parent' {
+    It 'skips the children of a failed parent and defers its policy until a successful retry' {
         Set-StubTenant -FailOn 'Confidential'
         $log = Invoke-Import -Path $folder
 
         @(Get-StubCall 'New-Label').DisplayName | Should -Be @('Internal', 'Confidential', 'Staff')
         $log | Should -Match "FAILED to create parent label 'Confidential'"
         $log | Should -Match "parent 'Confidential' not found"
+        Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
+        $log | Should -Match "DEFER policy 'Global'.*Confidential"
+
+        $internal, $internalStaff = Get-StubCreatedLabel
+        Set-StubTenant -Label $internal, $internalStaff
+        $null = Invoke-Import -Path $folder
+
+        $confidential = @(Get-StubCreatedLabel)[0]
+        $policies = @(Get-StubCall 'New-LabelPolicy')
+        $policies.Count | Should -Be 1
+        $policies[0].Name | Should -Be 'Global'
+        $policies[0].Labels | Should -Be @($internalStaff.Guid, $confidential.Guid)
+    }
+
+    It 'reports every missing path when none of the policy labels can be created' {
+        Set-StubTenant -FailOn 'Internal', 'Confidential'
+        $log = Invoke-Import -Path $folder
+
+        Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
+        $log | Should -Match "DEFER policy 'Global'.*Internal\\Staff, Confidential"
     }
 
     It 'changes nothing and does not connect with -WhatIf' {
@@ -101,6 +121,40 @@ Describe 'Export then import' {
         Set-StubTenant
         $null = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
 
+        Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Policies with unresolved source references' {
+    BeforeAll {
+        $folder = Join-Path $TestDrive 'unresolved'
+        $public = Get-FakeLabel 'Public'
+        $incomplete = [pscustomobject]@{
+            Name = 'Incomplete'; Guid = [guid]::NewGuid(); Labels = @($public.Guid, 'gone')
+            AdvancedSettings = @{ test = 'value' }
+        }
+        $complete = [pscustomobject]@{ Name = 'Complete'; Guid = [guid]::NewGuid(); Labels = @($public.Guid) }
+        Set-StubTenant -Label $public -Policy $incomplete, $complete
+        Invoke-Export -Path $folder
+    }
+
+    It 'defers only the incomplete policy and leaves its settings alone' {
+        Set-StubTenant
+        $log = Invoke-Import -Path $folder
+
+        @(Get-StubCall 'New-LabelPolicy').Name | Should -Be 'Complete'
+        Get-StubCall 'Set-LabelPolicy' | Should -BeNullOrEmpty
+        $log | Should -Match "DEFER policy 'Incomplete'.*UNRESOLVED:gone"
+    }
+
+    It 'previews the missing reference and only proposes creating the complete policy' {
+        Set-StubTenant
+        $log = Invoke-Import -Path $folder -Option @{ WhatIf = $true }
+
+        $log | Should -Match "WHATIF: Would defer policy 'Incomplete'.*UNRESOLVED:gone"
+        $log | Should -Not -Match "Would create policy 'Incomplete'"
+        $log | Should -Match "WHATIF: Would create policy 'Complete'"
+        Get-StubCall 'Connect-IPPSSession' | Should -BeNullOrEmpty
         Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
     }
 }

@@ -291,30 +291,22 @@ function Build-NewLabelPolicyParameters {
     [OutputType([hashtable])]
     param(
         [Parameter(Mandatory)][PSCustomObject]$PolicyData,
-        [hashtable]$LabelPathToGuid = @{}
+        [hashtable]$LabelPathToGuid = @{},
+        [switch]$Preview
     )
 
-    # Resolve LabelPaths to target tenant GUIDs
+    # A partial policy would be skipped by name on every subsequent import.
     $resolvedLabels = @()
+    $missingPaths = @()
     foreach ($path in $PolicyData.LabelPaths) {
-        if ($path -like 'UNRESOLVED:*') {
-            Write-Log "  Policy '$($PolicyData.Name)': skipping unresolved label reference '$path'" -Level WARN
-            continue
-        }
-        $guid = $LabelPathToGuid[$path]
-        if ($guid) {
-            $resolvedLabels += $guid
+        if ([string]::IsNullOrWhiteSpace($path)) {
+            $missingPaths += '<empty>'
+        } elseif ($path -like 'UNRESOLVED:*' -or -not $LabelPathToGuid[$path]) {
+            $missingPaths += $path
         } else {
-            Write-Log "  Policy '$($PolicyData.Name)': label '$path' not found in target tenant, skipping" -Level WARN
+            $resolvedLabels += $LabelPathToGuid[$path]
         }
     }
-
-    $params = @{
-        Name   = $PolicyData.Name
-        Labels = $resolvedLabels
-    }
-
-    if ($PolicyData.Comment) { $params['Comment'] = $PolicyData.Comment }
 
     # Log scoping info for manual remapping
     if ($PolicyData.ExchangeLocation -and $PolicyData.ExchangeLocation -ne 'All') {
@@ -323,6 +315,19 @@ function Build-NewLabelPolicyParameters {
     if ($PolicyData.ModernGroupLocation) {
         Write-Log "  Policy '$($PolicyData.Name)': ModernGroupLocation scoping needs manual remapping: $($PolicyData.ModernGroupLocation -join ', ')" -Level WARN
     }
+
+    if ($missingPaths.Count -gt 0) {
+        $action = if ($Preview) { 'WHATIF: Would defer' } else { 'DEFER' }
+        Write-Log "$action policy '$($PolicyData.Name)' - unresolved label paths: $($missingPaths -join ', ')" -Level WARN
+        return
+    }
+
+    $params = @{
+        Name   = $PolicyData.Name
+        Labels = $resolvedLabels
+    }
+
+    if ($PolicyData.Comment) { $params['Comment'] = $PolicyData.Comment }
 
     $params
 }

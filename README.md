@@ -85,9 +85,11 @@ Re-run the import to confirm idempotency — all labels should show as `SKIP`.
 
 1. **Parent labels** — Created first so sub-labels can reference them
 2. **Sub-labels** — Created with `ParentId` resolved from the target tenant
-3. **Policies** — Created with label GUIDs resolved from the target tenant
+3. **Policies** — Created only when every requested label path resolves to a target GUID
 
 All phases are idempotent — existing labels/policies (matched by `_LabelPath`/`Name`) are skipped.
+
+If a policy needs a missing label, the import logs `DEFER` with the missing paths and continues with other policies. Resolve the missing labels and rerun the import to create the deferred policy. Existing policies still show as `SKIP`.
 
 ## Running the tests
 
