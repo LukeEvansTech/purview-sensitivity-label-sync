@@ -313,11 +313,15 @@ Describe 'Advanced settings that could not be applied' {
         Get-StubCall 'Set-LabelPolicy' | Should -BeNullOrEmpty
     }
 
-    It 'stays incomplete when -SkipPolicies leaves a pending policy' {
+    It 'stays incomplete when a pending policy is skipped by <Case>' -ForEach @(
+        @{ Case = '-SkipPolicies'; Option = @{ SkipPolicies = $true } }
+        @{ Case = 'a missing file'; Option = @{} }
+    ) {
         Set-StubTenant -FailSettingsOn 'Global'
         $null = Invoke-Import -Path $folder
         Set-StubTenant -Label @(Get-StubCreatedLabel) -Policy @(Get-StubCreatedPolicy)
-        $log = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
+        if ($Option.Count -eq 0) { Remove-Item -LiteralPath (Join-Path $folder 'label-policies.json') }
+        $log = Invoke-Import -Path $folder -Option $Option
         $LASTEXITCODE | Should -Be 1
         $log | Should -Match "Import incomplete: skipped pending policy 'Global'"
     }
@@ -333,13 +337,28 @@ Describe 'Advanced settings that could not be applied' {
         Get-Content -LiteralPath $pendingFile | Should -Be $before
     }
 
-    It 'names the objects it could not record when the pending list fails during the run' {
+    It 'creates nothing that it could not record first' {
         Mock Set-Content { throw 'disk full' } -ParameterFilter { $LiteralPath -like '*import-pending.json*' -and "$Value" -ne '[]' }
-        Set-StubTenant -FailSettingsOn 'Global'
+        Set-StubTenant
         $log = Invoke-Import -Path $folder
         $LASTEXITCODE | Should -Be 1
-        $log | Should -Match 'may not retry the advanced settings of: Global\.'
-        $log | Should -Match "Import incomplete: advanced settings of policy 'Global', update of import-pending.json"
+        Get-StubCall 'New-Label' | Should -BeNullOrEmpty
+        $log | Should -Match "FAILED to create parent label 'Confidential': Not created"
+        $log | Should -Match 'Import incomplete: .*update of import-pending.json'
+    }
+
+    It 'keeps an unconfirmed label of one tenant when another tenant is imported' {
+        Set-StubTenant -OnCreate { throw 'timeout' }
+        $null = Invoke-Import -Path $folder
+        $label = @(Get-StubCreatedLabel)[0]
+        Set-StubTenant
+        & $importScript -UserPrincipalName 'admin@other.example' -InputDir $folder 6> $null
+
+        Set-StubTenant -Label $label
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match "earlier run for target.example did not confirm"
+        @(Get-StubCall 'Set-Label').Identity | Should -Not -Contain "$($label.Guid)"
     }
 
     It 'keeps a policy without a GUID on the list when it cannot be configured' {
@@ -363,7 +382,6 @@ Describe 'Advanced settings that could not be applied' {
         $log = Invoke-Import -Path $folder
         $LASTEXITCODE | Should -Be 1
         $log | Should -Match 'Import incomplete: update of import-pending.json'
-        $log | Should -Not -Match 'may not retry'
         Get-Content -LiteralPath $pendingFile -Raw | ConvertFrom-Json | Should -BeNullOrEmpty
     }
 

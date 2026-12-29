@@ -52,9 +52,9 @@ Check `import-log.txt` for failed labels and correct any `UNRESOLVED:` reference
 
 If that second step fails, the label or policy stays in `import-pending.json` in the input directory. Run the import again to retry: it applies only the outstanding settings and does not create the object again. Entries are matched by GUID, so an object that was there before the import, or one in another tenant, is not changed. The file is removed when nothing is outstanding.
 
-The import stops before it connects if it cannot write this file. If the file cannot be updated later in the run, the log names the objects that the next run may not retry.
+The import stops before it connects if it cannot write this file. If the file cannot be updated later in the run, an object that needs an entry is not created and the script exits with 1.
 
-Each entry is written before the object is created, and gets the GUID afterwards. If an earlier run did not confirm that it created an object, for example after a timeout or an interrupted run, the import does not change that object. It exits with 1 and the log explains how to confirm or remove the entry. With `-SkipPolicies`, a policy that is still in the file also makes the script exit with 1.
+Each entry is written before the object is created, and gets the GUID afterwards. If an earlier run did not confirm that it created an object, for example after a timeout or an interrupted run, the import does not change that object. It exits with 1 and the log explains how to confirm or remove the entry. The script also exits with 1 when the file lists an object that the run did not look at, for example a policy with `-SkipPolicies`.
 
 ## Exit code
 

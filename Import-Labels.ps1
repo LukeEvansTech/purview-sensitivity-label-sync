@@ -70,7 +70,7 @@ Write-Log "Loaded $($labelData.Count) label(s) from $labelsPath" -Level INFO
 # Objects this script creates whose advanced settings are not applied yet. An entry is written
 # before the object is created and gets its GUID afterwards. Only a matching GUID allows a retry,
 # so an object that was there before, or one in another tenant, is never touched.
-# shortcut: entries without a GUID match on name alone, add the tenant if one directory serves several.
+$tenant = ($UserPrincipalName -split '@')[-1]
 $pendingPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath((Join-Path $InputDir 'import-pending.json'))
 $pending = [System.Collections.Generic.List[object]]::new()
 if (-not $WhatIfPreference -and (Test-Path -LiteralPath $pendingPath)) {
@@ -102,18 +102,25 @@ function Find-PendingSetting {
     if ($Guid) { $pending | Where-Object { $_.Kind -eq $Kind -and "$($_.Guid)" -eq $Guid } }
 }
 
-# An entry without a GUID: the creation was started, but its result is not known.
+# An entry without a GUID: the creation was started, but its result is not known. Without -Tenant
+# it finds those of any tenant, because one tenant can have administrators in several domains.
 function Find-PendingCreation {
-    param([string]$Kind, [string]$Name)
-    $pending | Where-Object { $_.Kind -eq $Kind -and $_.Name -eq $Name -and -not $_.Guid }
+    param([string]$Kind, [string]$Name, [string]$Tenant = '*')
+    $pending | Where-Object { $_.Kind -eq $Kind -and $_.Name -eq $Name -and $_.Tenant -like $Tenant -and -not $_.Guid } |
+        Select-Object -First 1
 }
 
 function Add-PendingCreation {
     param([string]$Kind, [string]$Name, [object]$Settings)
     if (-not $Settings -or @($Settings.PSObject.Properties).Count -eq 0) { return }
-    if (Find-PendingCreation -Kind $Kind -Name $Name) { return }
-    $pending.Add([pscustomobject]@{ Kind = $Kind; Name = $Name; Guid = '' })
+    if (Find-PendingCreation -Kind $Kind -Name $Name -Tenant $tenant) { return }
+    $entry = [pscustomobject]@{ Kind = $Kind; Name = $Name; Tenant = $tenant; Guid = '' }
+    $pending.Add($entry)
     Save-PendingSetting
+    if ($pendingUnsaved) {
+        $null = $pending.Remove($entry)
+        throw "Not created, because $pendingPath could not be updated"
+    }
 }
 
 # For a New-Label call that succeeded without returning the label.
@@ -131,8 +138,8 @@ function Resume-AdvancedSetting {
     if (Find-PendingSetting -Kind $Kind -Guid $Guid) {
         Write-Log "Retrying advanced settings of $Description..." -Level INFO
         Sync-AdvancedSetting -Kind $Kind -Name $Name -Guid $Guid -Settings $Settings
-    } elseif (Find-PendingCreation -Kind $Kind -Name $Name) {
-        Write-Log "NOT CHANGED: $Description exists, but an earlier run did not confirm that it created it. If it did, set Guid to '$Guid' for '$Name' in $pendingPath. If not, remove that entry. Then run the import again." -Level ERROR
+    } elseif ($entry = Find-PendingCreation -Kind $Kind -Name $Name) {
+        Write-Log "NOT CHANGED: $Description exists, but an earlier run for $($entry.Tenant) did not confirm that it created it. If it did, set Guid to '$Guid' for '$Name' in $pendingPath. If not, remove that entry. Then run the import again." -Level ERROR
         $incomplete.Add("unconfirmed $Description")
     } else {
         Write-Log "SKIP $Description - already exists in target tenant" -Level SKIP
@@ -148,7 +155,7 @@ function Sync-AdvancedSetting {
     if ($Settings) {
         foreach ($prop in $Settings.PSObject.Properties) { $advSettings[$prop.Name] = $prop.Value }
     }
-    $entry = (Find-PendingSetting -Kind $Kind -Guid $Guid) ?? (Find-PendingCreation -Kind $Kind -Name $Name)
+    $entry = (Find-PendingSetting -Kind $Kind -Guid $Guid) ?? (Find-PendingCreation -Kind $Kind -Name $Name -Tenant $tenant)
     if ($advSettings.Count -gt 0) {
         if ("$($entry.Guid)" -ne $Guid) {
             $entry.Guid = $Guid
@@ -238,8 +245,8 @@ foreach ($label in $parentData) {
     }
 
     Write-Log "Creating parent label '$dn'..." -Level INFO
-    Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
     try {
+        Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
         $newLabel = New-Label @params -ErrorAction Stop
         if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn }
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
@@ -287,8 +294,8 @@ foreach ($label in $childData) {
     }
 
     Write-Log "Creating sub-label '$path'..." -Level INFO
-    Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
     try {
+        Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
         $newLabel = New-Label @params -ErrorAction Stop
         if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn -ParentId $parentGuid }
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
@@ -304,9 +311,9 @@ foreach ($label in $childData) {
 }
 
 # --- Phase 3: Policies ---
+$policyData = @()
 if ($SkipPolicies) {
     Write-Log "`n--- Phase 3: Policies - SKIPPED ---" -Level WARN
-    $pending | Where-Object Kind -EQ 'Policy' | ForEach-Object { $incomplete.Add("skipped pending policy '$($_.Name)'") }
 }
 else {
     if (-not (Test-Path $policiesPath)) {
@@ -348,8 +355,8 @@ else {
             }
 
             Write-Log "Creating policy '$pName'..." -Level INFO
-            Add-PendingCreation -Kind Policy -Name $pName -Settings $policy.AdvancedSettings
             try {
+                Add-PendingCreation -Kind Policy -Name $pName -Settings $policy.AdvancedSettings
                 $newPolicy = New-LabelPolicy @params -ErrorAction Stop
                 Write-Log "  Created policy '$pName'" -Level SUCCESS
             }
@@ -367,16 +374,18 @@ else {
     }
 }
 
+# Pending objects that this run did not look at
+foreach ($entry in $pending) {
+    if ($entry.Name -notin ($entry.Kind -eq 'Label' ? $labelData._LabelPath : $policyData.Name)) {
+        $incomplete.Add("skipped pending $($entry.Kind.ToLower()) '$($entry.Name)'")
+    }
+}
+
 # Log the outcome before saving, so the file has it too
 if ($deferred -gt 0) {
     Write-Log "`n$deferred policy(ies) deferred - see the DEFER entries above." -Level WARN
 }
-if ($pendingUnsaved) {
-    if ($pending.Count -gt 0) {
-        Write-Log "`nThe next run may not retry the advanced settings of: $($pending.Name -join ', '). Check them by hand." -Level ERROR
-    }
-    $incomplete.Add('update of import-pending.json')
-}
+if ($pendingUnsaved) { $incomplete.Add('update of import-pending.json') }
 if ($incomplete.Count -gt 0) {
     Write-Log "`nImport incomplete: $($incomplete -join ', '). Correct the cause and run the import again." -Level ERROR
 } else {
