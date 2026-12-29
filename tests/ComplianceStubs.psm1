@@ -14,6 +14,7 @@ $script:Policies = @()
 $script:FailOn = @()
 $script:FailSettingsOn = @()
 
+# Failures are non-terminating, as in a module that does not see the caller's preference.
 # Sets what the tenant holds, the label DisplayNames New-Label refuses, and the label
 # DisplayNames or policy names whose advanced settings are refused.
 function Set-StubTenant {
@@ -100,7 +101,7 @@ function New-Label {
         [bool]$EncryptionPromptUser
     )
     Add-StubCall 'New-Label' $PSBoundParameters
-    if ($DisplayName -in $script:FailOn) { throw "New-Label refused '$DisplayName'" }
+    if ($DisplayName -in $script:FailOn) { Write-Error "New-Label refused '$DisplayName'"; return }
     $script:Created.Add([pscustomobject]@{ Guid = [guid]::NewGuid(); DisplayName = $DisplayName; ParentId = $ParentId })
     $script:Created[-1]
 }
@@ -110,7 +111,7 @@ function Set-Label {
     param([string]$Identity, [hashtable]$AdvancedSettings)
     Add-StubCall 'Set-Label' $PSBoundParameters
     $target = @($script:Labels) + @($script:Created) | Where-Object { $_ -and "$($_.Guid)" -eq $Identity }
-    if ($target.DisplayName -in $script:FailSettingsOn) { throw "Set-Label refused '$($target.DisplayName)'" }
+    if ($target.DisplayName -in $script:FailSettingsOn) { Write-Error "Set-Label refused '$($target.DisplayName)'" }
 }
 
 function New-LabelPolicy {
@@ -125,5 +126,5 @@ function Set-LabelPolicy {
     [CmdletBinding()]
     param([string]$Identity, [hashtable]$AdvancedSettings)
     Add-StubCall 'Set-LabelPolicy' $PSBoundParameters
-    if ($Identity -in $script:FailSettingsOn) { throw "Set-LabelPolicy refused '$Identity'" }
+    if ($Identity -in $script:FailSettingsOn) { Write-Error "Set-LabelPolicy refused '$Identity'" }
 }

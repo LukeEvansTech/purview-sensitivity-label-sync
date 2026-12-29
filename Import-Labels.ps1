@@ -71,7 +71,7 @@ Write-Log "Loaded $($labelData.Count) label(s) from $labelsPath" -Level INFO
 # GUID, so a retry never touches an object that was there before, or one in another tenant.
 $pendingPath = Join-Path $InputDir 'import-pending.json'
 $pending = [System.Collections.Generic.List[object]]::new()
-if (Test-Path -LiteralPath $pendingPath) {
+if (-not $WhatIfPreference -and (Test-Path -LiteralPath $pendingPath)) {
     Get-Content -LiteralPath $pendingPath -Raw | Where-Object { $_ } | ConvertFrom-Json |
         ForEach-Object { $pending.Add($_) }
 }
@@ -82,7 +82,9 @@ $pendingUnsaved = $false
 function Save-PendingSetting {
     try {
         # Write first, also when nothing is left: a file that cannot be removed then lists nothing.
-        ConvertTo-Json -InputObject $pending.ToArray() | Set-Content -LiteralPath $pendingPath -Encoding utf8
+        # Replace the file in one step, so a failed write does not lose the earlier list.
+        ConvertTo-Json -InputObject $pending.ToArray() | Set-Content -LiteralPath "$pendingPath.tmp" -Encoding utf8
+        Move-Item -LiteralPath "$pendingPath.tmp" -Destination $pendingPath -Force
         if ($pending.Count -eq 0) { Remove-Item -LiteralPath $pendingPath }
         $script:pendingUnsaved = $false
     }
@@ -94,7 +96,7 @@ function Save-PendingSetting {
 
 function Find-PendingSetting {
     param([string]$Kind, [string]$Guid)
-    if ($Guid) { $pending | Where-Object { $_.Kind -eq $Kind -and $_.Guid -eq $Guid } }
+    if ($Guid) { $pending | Where-Object { $_.Kind -eq $Kind -and "$($_.Guid)" -eq $Guid } }
 }
 
 # Applies AdvancedSettings in a separate call, because New-Label and New-LabelPolicy do not
@@ -108,20 +110,22 @@ function Sync-AdvancedSetting {
     }
     $entry = Find-PendingSetting -Kind $Kind -Guid $Guid
     if ($advSettings.Count -gt 0) {
-        if (-not $entry) {
+        if ($Guid -and -not $entry) {
             $entry = [pscustomobject]@{ Kind = $Kind; Name = $Name; Guid = $Guid }
             $pending.Add($entry)
             Save-PendingSetting
         }
         try {
+            # Module functions do not see this script's $ErrorActionPreference.
             if ($Kind -eq 'Label') {
-                Set-Label -Identity $Guid -AdvancedSettings $advSettings
+                Set-Label -Identity $Guid -AdvancedSettings $advSettings -ErrorAction Stop
             } else {
-                Set-LabelPolicy -Identity $Name -AdvancedSettings $advSettings
+                Set-LabelPolicy -Identity $Name -AdvancedSettings $advSettings -ErrorAction Stop
             }
         }
         catch {
             Write-Log "  FAILED to apply advanced settings to $($Kind.ToLower()) '$Name': $_" -Level ERROR
+            if (-not $Guid) { Write-Log "  No GUID was returned for '$Name', so the next run will not retry. Apply its settings by hand." -Level ERROR }
             $incomplete.Add("advanced settings of $($Kind.ToLower()) '$Name'")
             return
         }
@@ -202,7 +206,7 @@ foreach ($label in $parentData) {
 
     Write-Log "Creating parent label '$dn'..." -Level INFO
     try {
-        $newLabel = New-Label @params
+        $newLabel = New-Label @params -ErrorAction Stop
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
         $targetParentDnToGuid[$dn] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
@@ -254,7 +258,7 @@ foreach ($label in $childData) {
 
     Write-Log "Creating sub-label '$path'..." -Level INFO
     try {
-        $newLabel = New-Label @params
+        $newLabel = New-Label @params -ErrorAction Stop
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
         Write-Log "  Created '$path' (GUID: $($newLabel.Guid))" -Level SUCCESS
@@ -317,7 +321,7 @@ else {
 
             Write-Log "Creating policy '$pName'..." -Level INFO
             try {
-                $newPolicy = New-LabelPolicy @params
+                $newPolicy = New-LabelPolicy @params -ErrorAction Stop
                 Write-Log "  Created policy '$pName'" -Level SUCCESS
             }
             catch {

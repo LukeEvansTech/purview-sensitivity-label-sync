@@ -244,22 +244,32 @@ Describe 'Advanced settings that could not be applied' {
     }
 
     It 'stops before connecting when the pending list cannot be written' {
-        Set-Content -LiteralPath $pendingFile -Value '[]'
-        Set-ItemProperty -LiteralPath $pendingFile -Name IsReadOnly -Value $true
+        $before = '[{"Kind":"Label","Name":"Confidential","Guid":"x"}]'
+        Set-Content -LiteralPath $pendingFile -Value $before
+        Mock Set-Content { throw 'disk full' } -ParameterFilter { $LiteralPath -like '*import-pending.json*' }
         Set-StubTenant
         { Invoke-Import -Path $folder } | Should -Throw 'Cannot update*import-pending.json*'
         Get-StubCall 'Connect-IPPSSession' | Should -BeNullOrEmpty
         Get-StubCall 'New-Label' | Should -BeNullOrEmpty
-        Set-ItemProperty -LiteralPath $pendingFile -Name IsReadOnly -Value $false
+        Get-Content -LiteralPath $pendingFile | Should -Be $before
     }
 
     It 'names the objects it could not record when the pending list fails during the run' {
-        Mock Set-Content { throw 'disk full' } -ParameterFilter { $LiteralPath -like '*import-pending.json' -and "$Value" -ne '[]' }
+        Mock Set-Content { throw 'disk full' } -ParameterFilter { $LiteralPath -like '*import-pending.json*' -and "$Value" -ne '[]' }
         Set-StubTenant -FailSettingsOn 'Global'
         $log = Invoke-Import -Path $folder
         $LASTEXITCODE | Should -Be 1
         $log | Should -Match 'may not retry the advanced settings of: Global\.'
         $log | Should -Match "Import incomplete: advanced settings of policy 'Global', update of import-pending.json"
+    }
+
+    It 'asks for a manual fix when a policy without a GUID cannot be configured' {
+        Mock New-LabelPolicy {}
+        Set-StubTenant -FailSettingsOn 'Global'
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match "No GUID was returned for 'Global'"
+        $pendingFile | Should -Not -Exist
     }
 
     It 'does not report success or list finished work when the pending list cannot be removed' {
@@ -279,6 +289,7 @@ Describe 'Advanced settings that could not be applied' {
     It 'ignores the pending list with -WhatIf' {
         Set-StubTenant -FailSettingsOn 'Confidential'
         $null = Invoke-Import -Path $folder
+        Set-Content -LiteralPath $pendingFile -Value 'not JSON'
         Set-StubTenant
         $null = Invoke-Import -Path $folder -Option @{ WhatIf = $true }
         $LASTEXITCODE | Should -Be 0
