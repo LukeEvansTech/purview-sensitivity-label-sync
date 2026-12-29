@@ -67,8 +67,10 @@ $labelData = @(Get-Content -Path $labelsPath -Raw | Where-Object { $_ } | Conver
 
 Write-Log "Loaded $($labelData.Count) label(s) from $labelsPath" -Level INFO
 
-# Objects this script created whose advanced settings are not applied yet. They are matched by
-# GUID, so a retry never touches an object that was there before, or one in another tenant.
+# Objects this script creates whose advanced settings are not applied yet. An entry is written
+# before the object is created and gets its GUID afterwards. Only a matching GUID allows a retry,
+# so an object that was there before, or one in another tenant, is never touched.
+# shortcut: entries without a GUID match on name alone, add the tenant if one directory serves several.
 $pendingPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath((Join-Path $InputDir 'import-pending.json'))
 $pending = [System.Collections.Generic.List[object]]::new()
 if (-not $WhatIfPreference -and (Test-Path -LiteralPath $pendingPath)) {
@@ -100,8 +102,45 @@ function Find-PendingSetting {
     if ($Guid) { $pending | Where-Object { $_.Kind -eq $Kind -and "$($_.Guid)" -eq $Guid } }
 }
 
+# An entry without a GUID: the creation was started, but its result is not known.
+function Find-PendingCreation {
+    param([string]$Kind, [string]$Name)
+    $pending | Where-Object { $_.Kind -eq $Kind -and $_.Name -eq $Name -and -not $_.Guid }
+}
+
+function Add-PendingCreation {
+    param([string]$Kind, [string]$Name, [object]$Settings)
+    if (-not $Settings -or @($Settings.PSObject.Properties).Count -eq 0) { return }
+    if (Find-PendingCreation -Kind $Kind -Name $Name) { return }
+    $pending.Add([pscustomobject]@{ Kind = $Kind; Name = $Name; Guid = '' })
+    Save-PendingSetting
+}
+
+# For a New-Label call that succeeded without returning the label.
+function Get-CreatedLabel {
+    param([string]$DisplayName, [string]$ParentId = [Guid]::Empty)
+    $found = @(Get-Label -ErrorAction Stop | Where-Object {
+            $_.DisplayName -eq $DisplayName -and [string]($_.ParentId ? $_.ParentId : [Guid]::Empty) -eq $ParentId
+        })
+    if ($found.Count -ne 1) { throw "New-Label returned nothing and $($found.Count) matching labels were found" }
+    $found[0]
+}
+
+function Resume-AdvancedSetting {
+    param([string]$Kind, [string]$Name, [string]$Guid, [object]$Settings, [string]$Description)
+    if (Find-PendingSetting -Kind $Kind -Guid $Guid) {
+        Write-Log "Retrying advanced settings of $Description..." -Level INFO
+        Sync-AdvancedSetting -Kind $Kind -Name $Name -Guid $Guid -Settings $Settings
+    } elseif (Find-PendingCreation -Kind $Kind -Name $Name) {
+        Write-Log "NOT CHANGED: $Description exists, but an earlier run did not confirm that it created it. If it did, set Guid to '$Guid' for '$Name' in $pendingPath. If not, remove that entry. Then run the import again." -Level ERROR
+        $incomplete.Add("unconfirmed $Description")
+    } else {
+        Write-Log "SKIP $Description - already exists in target tenant" -Level SKIP
+    }
+}
+
 # Applies AdvancedSettings in a separate call, because New-Label and New-LabelPolicy do not
-# support them. The object is recorded first, so an interrupted run can be picked up again.
+# support them. Add-PendingCreation has recorded the object, so an interrupted run can be picked up.
 function Sync-AdvancedSetting {
     param([string]$Kind, [string]$Name, [string]$Guid, [object]$Settings)
 
@@ -109,11 +148,10 @@ function Sync-AdvancedSetting {
     if ($Settings) {
         foreach ($prop in $Settings.PSObject.Properties) { $advSettings[$prop.Name] = $prop.Value }
     }
-    $entry = Find-PendingSetting -Kind $Kind -Guid $Guid
+    $entry = (Find-PendingSetting -Kind $Kind -Guid $Guid) ?? (Find-PendingCreation -Kind $Kind -Name $Name)
     if ($advSettings.Count -gt 0) {
-        if ($Guid -and -not $entry) {
-            $entry = [pscustomobject]@{ Kind = $Kind; Name = $Name; Guid = $Guid }
-            $pending.Add($entry)
+        if ("$($entry.Guid)" -ne $Guid) {
+            $entry.Guid = $Guid
             Save-PendingSetting
         }
         try {
@@ -126,7 +164,6 @@ function Sync-AdvancedSetting {
         }
         catch {
             Write-Log "  FAILED to apply advanced settings to $($Kind.ToLower()) '$Name': $_" -Level ERROR
-            if (-not $Guid) { Write-Log "  No GUID was returned for '$Name', so the next run will not retry. Apply its settings by hand." -Level ERROR }
             $incomplete.Add("advanced settings of $($Kind.ToLower()) '$Name'")
             return
         }
@@ -186,12 +223,7 @@ foreach ($label in $parentData) {
 
     if ($existingLabelsByPath.ContainsKey($path)) {
         $guid = [string]$existingLabelsByPath[$path].Guid
-        if (Find-PendingSetting -Kind Label -Guid $guid) {
-            Write-Log "Retrying advanced settings of parent label '$dn'..." -Level INFO
-            Sync-AdvancedSetting -Kind Label -Name $path -Guid $guid -Settings $label.AdvancedSettings
-        } else {
-            Write-Log "SKIP parent '$dn' - already exists in target tenant" -Level SKIP
-        }
+        Resume-AdvancedSetting -Kind Label -Name $path -Guid $guid -Settings $label.AdvancedSettings -Description "parent label '$dn'"
         continue
     }
 
@@ -206,8 +238,10 @@ foreach ($label in $parentData) {
     }
 
     Write-Log "Creating parent label '$dn'..." -Level INFO
+    Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
     try {
         $newLabel = New-Label @params -ErrorAction Stop
+        if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn }
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
         $targetParentDnToGuid[$dn] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
@@ -231,12 +265,7 @@ foreach ($label in $childData) {
 
     if ($existingLabelsByPath.ContainsKey($path)) {
         $guid = [string]$existingLabelsByPath[$path].Guid
-        if (Find-PendingSetting -Kind Label -Guid $guid) {
-            Write-Log "Retrying advanced settings of sub-label '$path'..." -Level INFO
-            Sync-AdvancedSetting -Kind Label -Name $path -Guid $guid -Settings $label.AdvancedSettings
-        } else {
-            Write-Log "SKIP sub-label '$path' - already exists in target tenant" -Level SKIP
-        }
+        Resume-AdvancedSetting -Kind Label -Name $path -Guid $guid -Settings $label.AdvancedSettings -Description "sub-label '$path'"
         continue
     }
 
@@ -258,8 +287,10 @@ foreach ($label in $childData) {
     }
 
     Write-Log "Creating sub-label '$path'..." -Level INFO
+    Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
     try {
         $newLabel = New-Label @params -ErrorAction Stop
+        if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn -ParentId $parentGuid }
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
         Write-Log "  Created '$path' (GUID: $($newLabel.Guid))" -Level SUCCESS
@@ -275,6 +306,7 @@ foreach ($label in $childData) {
 # --- Phase 3: Policies ---
 if ($SkipPolicies) {
     Write-Log "`n--- Phase 3: Policies - SKIPPED ---" -Level WARN
+    $pending | Where-Object Kind -EQ 'Policy' | ForEach-Object { $incomplete.Add("skipped pending policy '$($_.Name)'") }
 }
 else {
     if (-not (Test-Path $policiesPath)) {
@@ -299,12 +331,7 @@ else {
 
             if ($existingPolicies.ContainsKey($pName)) {
                 $guid = [string]$existingPolicies[$pName].Guid
-                if (Find-PendingSetting -Kind Policy -Guid $guid) {
-                    Write-Log "Retrying advanced settings of policy '$pName'..." -Level INFO
-                    Sync-AdvancedSetting -Kind Policy -Name $pName -Guid $guid -Settings $policy.AdvancedSettings
-                } else {
-                    Write-Log "SKIP policy '$pName' - already exists in target tenant" -Level SKIP
-                }
+                Resume-AdvancedSetting -Kind Policy -Name $pName -Guid $guid -Settings $policy.AdvancedSettings -Description "policy '$pName'"
                 continue
             }
 
@@ -321,6 +348,7 @@ else {
             }
 
             Write-Log "Creating policy '$pName'..." -Level INFO
+            Add-PendingCreation -Kind Policy -Name $pName -Settings $policy.AdvancedSettings
             try {
                 $newPolicy = New-LabelPolicy @params -ErrorAction Stop
                 Write-Log "  Created policy '$pName'" -Level SUCCESS

@@ -13,12 +13,14 @@ $script:Labels = @()
 $script:Policies = @()
 $script:FailOn = @()
 $script:FailSettingsOn = @()
+$script:OnCreate = { $args[0] }
 
 # Failures are non-terminating, as in a module that does not see the caller's preference.
 # Sets what the tenant holds, the label DisplayNames New-Label refuses, and the label
 # DisplayNames or policy names whose advanced settings are refused.
+# OnCreate runs after an object is made and gives the reply of the cmdlet.
 function Set-StubTenant {
-    param([object[]]$Label = @(), [object[]]$Policy = @(), [string[]]$FailOn = @(), [string[]]$FailSettingsOn = @())
+    param([object[]]$Label = @(), [object[]]$Policy = @(), [string[]]$FailOn = @(), [string[]]$FailSettingsOn = @(), [scriptblock]$OnCreate = { $args[0] })
     $script:Calls.Clear()
     $script:Created.Clear()
     $script:CreatedPolicies.Clear()
@@ -26,6 +28,7 @@ function Set-StubTenant {
     $script:Policies = $Policy
     $script:FailOn = $FailOn
     $script:FailSettingsOn = $FailSettingsOn
+    $script:OnCreate = $OnCreate
 }
 
 # Returns the bound parameters of each call to one cmdlet.
@@ -56,12 +59,14 @@ function Get-Label {
     param([switch]$IncludeDetailedLabelActions)
     Add-StubCall 'Get-Label' $PSBoundParameters
     $script:Labels
+    $script:Created
 }
 
 function Get-LabelPolicy {
     [CmdletBinding()]
     param()
     $script:Policies
+    $script:CreatedPolicies
 }
 
 function New-Label {
@@ -103,7 +108,7 @@ function New-Label {
     Add-StubCall 'New-Label' $PSBoundParameters
     if ($DisplayName -in $script:FailOn) { Write-Error "New-Label refused '$DisplayName'"; return }
     $script:Created.Add([pscustomobject]@{ Guid = [guid]::NewGuid(); DisplayName = $DisplayName; ParentId = $ParentId })
-    $script:Created[-1]
+    & $script:OnCreate $script:Created[-1]
 }
 
 function Set-Label {
@@ -119,7 +124,7 @@ function New-LabelPolicy {
     param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Labels, [string]$Comment)
     Add-StubCall 'New-LabelPolicy' $PSBoundParameters
     $script:CreatedPolicies.Add([pscustomobject]@{ Guid = [guid]::NewGuid(); Name = $Name })
-    $script:CreatedPolicies[-1]
+    & $script:OnCreate $script:CreatedPolicies[-1]
 }
 
 function Set-LabelPolicy {

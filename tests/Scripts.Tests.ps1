@@ -240,7 +240,86 @@ Describe 'Advanced settings that could not be applied' {
         $log = Invoke-Import -Path $folder
         $LASTEXITCODE | Should -Be 1
         $log | Should -Match "Import incomplete: parent label 'Confidential', sub-label 'Confidential\\Staff'"
+
+        # Nothing was created, so the next run creates it and has no doubt left.
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 0
+        @(Get-StubCall 'Set-Label').Count | Should -Be 2
         $pendingFile | Should -Not -Exist
+    }
+
+    It 'does not call an object it may have created complete when <Case>' -ForEach @(
+        @{ Case = 'the creation call fails afterwards'; Killed = $false }
+        @{ Case = 'the run is killed after the creation'; Killed = $true }
+    ) {
+        $journal = $pendingFile # GetNewClosure copies local variables only
+        $snapshot = "$journal.snapshot"
+        $made = [System.Collections.Generic.List[object]]::new()
+        $onCreate = {
+            $made.Add($args[0])
+            if (-not $Killed) { throw 'timeout' }
+            # What the disk holds when the process ends here.
+            Copy-Item -LiteralPath $journal -Destination "$snapshot.$($made.Count)"
+            $args[0]
+        }.GetNewClosure()
+        Set-StubTenant -OnCreate $onCreate
+        $null = Invoke-Import -Path $folder
+        if ($Killed) {
+            Copy-Item -LiteralPath "$snapshot.1" -Destination $pendingFile
+        } else {
+            $LASTEXITCODE | Should -Be 1
+        }
+        $label = $made[0]
+        $made.Count | Should -Be ($Killed ? 3 : 1)
+
+        # The label may also be one that the user made, so it is reported and not changed.
+        Set-StubTenant -Label $label
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match "Import incomplete: unconfirmed parent label 'Confidential'"
+        @(Get-StubCall 'Set-Label').Identity | Should -Not -Contain "$($label.Guid)"
+
+        # The operator confirms it with the GUID from the log.
+        $log | Should -Match "set Guid to '$($label.Guid)'"
+        ConvertTo-Json @(@{ Kind = 'Label'; Name = 'Confidential'; Guid = "$($label.Guid)" }) | Set-Content -LiteralPath $pendingFile
+        Set-StubTenant -Label $label
+        $null = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 0
+        @(Get-StubCall 'Set-Label').Identity | Should -Contain "$($label.Guid)"
+        $pendingFile | Should -Not -Exist
+    }
+
+    It 'finds the new objects itself when the creation calls return nothing' {
+        Set-StubTenant -OnCreate {}
+        $null = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 0
+        @(Get-StubCall 'Set-Label').Identity | Should -Be @(Get-StubCreatedLabel).Guid.ForEach([string])
+        @(Get-StubCall 'Set-LabelPolicy').Count | Should -Be 1
+        $pendingFile | Should -Not -Exist
+    }
+
+    It 'does not change a policy when its creation was not confirmed' {
+        Set-StubTenant -Label $parent, $child -OnCreate { throw 'timeout' }
+        $null = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $made = @(Get-StubCreatedPolicy)
+        $made.Count | Should -Be 1
+
+        Set-StubTenant -Label $parent, $child -Policy $made
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match "unconfirmed policy 'Global'"
+        Get-StubCall 'Set-LabelPolicy' | Should -BeNullOrEmpty
+    }
+
+    It 'stays incomplete when -SkipPolicies leaves a pending policy' {
+        Set-StubTenant -FailSettingsOn 'Global'
+        $null = Invoke-Import -Path $folder
+        Set-StubTenant -Label @(Get-StubCreatedLabel) -Policy @(Get-StubCreatedPolicy)
+        $log = Invoke-Import -Path $folder -Option @{ SkipPolicies = $true }
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match "Import incomplete: skipped pending policy 'Global'"
     }
 
     It 'stops before connecting when the pending list cannot be written' {
@@ -263,13 +342,15 @@ Describe 'Advanced settings that could not be applied' {
         $log | Should -Match "Import incomplete: advanced settings of policy 'Global', update of import-pending.json"
     }
 
-    It 'asks for a manual fix when a policy without a GUID cannot be configured' {
+    It 'keeps a policy without a GUID on the list when it cannot be configured' {
         Mock New-LabelPolicy {}
         Set-StubTenant -FailSettingsOn 'Global'
         $log = Invoke-Import -Path $folder
         $LASTEXITCODE | Should -Be 1
-        $log | Should -Match "No GUID was returned for 'Global'"
-        $pendingFile | Should -Not -Exist
+        $log | Should -Match "Import incomplete: advanced settings of policy 'Global'"
+        $saved = @(Get-Content -LiteralPath $pendingFile -Raw | ConvertFrom-Json)
+        $saved.Name | Should -Be 'Global'
+        $saved.Guid | Should -BeNullOrEmpty
     }
 
     It 'does not report success or list finished work when the pending list cannot be removed' {
