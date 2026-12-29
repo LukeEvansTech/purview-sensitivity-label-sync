@@ -4,6 +4,11 @@
 .SYNOPSIS
     Imports sensitivity labels and label policies into an M365 tenant from exported JSON files.
 
+.DESCRIPTION
+    Exits with 1 when an object could not be created or its advanced settings could not be
+    applied, and with 0 otherwise. Run the import again to retry: objects that are still
+    waiting for their advanced settings are listed in import-pending.json.
+
 .PARAMETER UserPrincipalName
     UPN of a Compliance Administrator in the target tenant.
 
@@ -62,6 +67,71 @@ $labelData = @(Get-Content -Path $labelsPath -Raw | Where-Object { $_ } | Conver
 
 Write-Log "Loaded $($labelData.Count) label(s) from $labelsPath" -Level INFO
 
+# Objects this script created whose advanced settings are not applied yet. They are matched by
+# GUID, so a retry never touches an object that was there before, or one in another tenant.
+$pendingPath = Join-Path $InputDir 'import-pending.json'
+$pending = [System.Collections.Generic.List[object]]::new()
+if (Test-Path -LiteralPath $pendingPath) {
+    Get-Content -LiteralPath $pendingPath -Raw | Where-Object { $_ } | ConvertFrom-Json |
+        ForEach-Object { $pending.Add($_) }
+}
+$incomplete = [System.Collections.Generic.List[string]]::new()
+$deferred = 0
+
+function Save-PendingSetting {
+    try {
+        if ($pending.Count -gt 0) {
+            ConvertTo-Json -InputObject $pending.ToArray() | Set-Content -LiteralPath $pendingPath -Encoding utf8
+        } elseif (Test-Path -LiteralPath $pendingPath) {
+            Remove-Item -LiteralPath $pendingPath
+        }
+    }
+    catch {
+        Write-Log "  Could not update $pendingPath : $_" -Level WARN
+    }
+}
+
+function Find-PendingSetting {
+    param([string]$Kind, [string]$Guid)
+    if ($Guid) { $pending | Where-Object { $_.Kind -eq $Kind -and $_.Guid -eq $Guid } }
+}
+
+# Applies AdvancedSettings in a separate call, because New-Label and New-LabelPolicy do not
+# support them. The object is recorded first, so an interrupted run can be picked up again.
+function Sync-AdvancedSetting {
+    param([string]$Kind, [string]$Name, [string]$Guid, [object]$Settings)
+
+    $advSettings = @{}
+    if ($Settings) {
+        foreach ($prop in $Settings.PSObject.Properties) { $advSettings[$prop.Name] = $prop.Value }
+    }
+    $entry = Find-PendingSetting -Kind $Kind -Guid $Guid
+    if ($advSettings.Count -gt 0) {
+        if (-not $entry) {
+            $entry = [pscustomobject]@{ Kind = $Kind; Name = $Name; Guid = $Guid }
+            $pending.Add($entry)
+            Save-PendingSetting
+        }
+        try {
+            if ($Kind -eq 'Label') {
+                Set-Label -Identity $Guid -AdvancedSettings $advSettings
+            } else {
+                Set-LabelPolicy -Identity $Name -AdvancedSettings $advSettings
+            }
+        }
+        catch {
+            Write-Log "  FAILED to apply advanced settings to $($Kind.ToLower()) '$Name': $_" -Level ERROR
+            $incomplete.Add("advanced settings of $($Kind.ToLower()) '$Name'")
+            return
+        }
+        Write-Log "  Applied $($advSettings.Count) advanced setting(s) to $($Kind.ToLower()) '$Name'" -Level SUCCESS
+    }
+    if ($entry) {
+        $null = $pending.Remove($entry)
+        Save-PendingSetting
+    }
+}
+
 # Connect to target tenant
 if (-not $WhatIfPreference) {
     Connect-ComplianceTenant -UserPrincipalName $UserPrincipalName
@@ -106,7 +176,13 @@ foreach ($label in $parentData) {
     $path = $label._LabelPath
 
     if ($existingLabelsByPath.ContainsKey($path)) {
-        Write-Log "SKIP parent '$dn' - already exists in target tenant" -Level SKIP
+        $guid = [string]$existingLabelsByPath[$path].Guid
+        if (Find-PendingSetting -Kind Label -Guid $guid) {
+            Write-Log "Retrying advanced settings of parent label '$dn'..." -Level INFO
+            Sync-AdvancedSetting -Kind Label -Name $path -Guid $guid -Settings $label.AdvancedSettings
+        } else {
+            Write-Log "SKIP parent '$dn' - already exists in target tenant" -Level SKIP
+        }
         continue
     }
 
@@ -127,20 +203,13 @@ foreach ($label in $parentData) {
         $targetParentDnToGuid[$dn] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
         Write-Log "  Created '$dn' (GUID: $($newLabel.Guid))" -Level SUCCESS
-
-        # Apply AdvancedSettings via Set-Label (not supported on New-Label)
-        if ($label.AdvancedSettings -and $label.AdvancedSettings.Count -gt 0) {
-            $advSettings = @{}
-            foreach ($prop in $label.AdvancedSettings.PSObject.Properties) {
-                $advSettings[$prop.Name] = $prop.Value
-            }
-            Set-Label -Identity $newLabel.Guid.ToString() -AdvancedSettings $advSettings
-            Write-Log "  Applied $($advSettings.Count) advanced setting(s) to '$dn'" -Level SUCCESS
-        }
     }
     catch {
         Write-Log "  FAILED to create parent label '$dn': $_" -Level ERROR
+        $incomplete.Add("parent label '$dn'")
+        continue
     }
+    Sync-AdvancedSetting -Kind Label -Name $path -Guid $newLabel.Guid -Settings $label.AdvancedSettings
 }
 
 # --- Phase 2: Sub-Labels ---
@@ -152,7 +221,13 @@ foreach ($label in $childData) {
     $path = $label._LabelPath
 
     if ($existingLabelsByPath.ContainsKey($path)) {
-        Write-Log "SKIP sub-label '$path' - already exists in target tenant" -Level SKIP
+        $guid = [string]$existingLabelsByPath[$path].Guid
+        if (Find-PendingSetting -Kind Label -Guid $guid) {
+            Write-Log "Retrying advanced settings of sub-label '$path'..." -Level INFO
+            Sync-AdvancedSetting -Kind Label -Name $path -Guid $guid -Settings $label.AdvancedSettings
+        } else {
+            Write-Log "SKIP sub-label '$path' - already exists in target tenant" -Level SKIP
+        }
         continue
     }
 
@@ -160,6 +235,7 @@ foreach ($label in $childData) {
     $parentGuid = $targetParentDnToGuid[$parentDn]
     if (-not $parentGuid) {
         Write-Log "  SKIP sub-label '$path' - parent '$parentDn' not found in target tenant" -Level ERROR
+        $incomplete.Add("sub-label '$path'")
         continue
     }
 
@@ -178,20 +254,13 @@ foreach ($label in $childData) {
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
         Write-Log "  Created '$path' (GUID: $($newLabel.Guid))" -Level SUCCESS
-
-        # Apply AdvancedSettings via Set-Label
-        if ($label.AdvancedSettings -and $label.AdvancedSettings.Count -gt 0) {
-            $advSettings = @{}
-            foreach ($prop in $label.AdvancedSettings.PSObject.Properties) {
-                $advSettings[$prop.Name] = $prop.Value
-            }
-            Set-Label -Identity $newLabel.Guid.ToString() -AdvancedSettings $advSettings
-            Write-Log "  Applied $($advSettings.Count) advanced setting(s) to '$path'" -Level SUCCESS
-        }
     }
     catch {
         Write-Log "  FAILED to create sub-label '$path': $_" -Level ERROR
+        $incomplete.Add("sub-label '$path'")
+        continue
     }
+    Sync-AdvancedSetting -Kind Label -Name $path -Guid $newLabel.Guid -Settings $label.AdvancedSettings
 }
 
 # --- Phase 3: Policies ---
@@ -220,12 +289,21 @@ else {
             $pName = $policy.Name
 
             if ($existingPolicies.ContainsKey($pName)) {
-                Write-Log "SKIP policy '$pName' - already exists in target tenant" -Level SKIP
+                $guid = [string]$existingPolicies[$pName].Guid
+                if (Find-PendingSetting -Kind Policy -Guid $guid) {
+                    Write-Log "Retrying advanced settings of policy '$pName'..." -Level INFO
+                    Sync-AdvancedSetting -Kind Policy -Name $pName -Guid $guid -Settings $policy.AdvancedSettings
+                } else {
+                    Write-Log "SKIP policy '$pName' - already exists in target tenant" -Level SKIP
+                }
                 continue
             }
 
             $params = Build-NewLabelPolicyParameters -PolicyData $policy -LabelPathToGuid $targetLabelPathToGuid -Preview:$WhatIfPreference
-            if ($null -eq $params) { continue }
+            if ($null -eq $params) {
+                $deferred++
+                continue
+            }
 
             if ($WhatIfPreference) {
                 Write-Log "WHATIF: Would create policy '$pName'" -Level INFO
@@ -235,28 +313,34 @@ else {
 
             Write-Log "Creating policy '$pName'..." -Level INFO
             try {
-                $null = New-LabelPolicy @params
+                $newPolicy = New-LabelPolicy @params
                 Write-Log "  Created policy '$pName'" -Level SUCCESS
-
-                # Apply AdvancedSettings via Set-LabelPolicy
-                if ($policy.AdvancedSettings -and $policy.AdvancedSettings.Count -gt 0) {
-                    $advSettings = @{}
-                    foreach ($prop in $policy.AdvancedSettings.PSObject.Properties) {
-                        $advSettings[$prop.Name] = $prop.Value
-                    }
-                    Set-LabelPolicy -Identity $pName -AdvancedSettings $advSettings
-                    Write-Log "  Applied $($advSettings.Count) advanced setting(s) to policy '$pName'" -Level SUCCESS
-                }
             }
             catch {
                 Write-Log "  FAILED to create policy '$pName': $_" -Level ERROR
+                $incomplete.Add("policy '$pName'")
+                continue
             }
+            $guid = [string]$newPolicy.Guid
+            if (-not $guid) {
+                $guid = [string](Get-LabelPolicy -ErrorAction SilentlyContinue | Where-Object Name -EQ $pName).Guid
+            }
+            Sync-AdvancedSetting -Kind Policy -Name $pName -Guid $guid -Settings $policy.AdvancedSettings
         }
     }
 }
 
-# Save log
+# Log the outcome before saving, so the file has it too
+if ($deferred -gt 0) {
+    Write-Log "`n$deferred policy(ies) deferred - see the DEFER entries above." -Level WARN
+}
+if ($incomplete.Count -gt 0) {
+    Write-Log "`nImport incomplete: $($incomplete -join ', '). Correct the cause and run the import again." -Level ERROR
+} else {
+    Write-Log "`nImport complete." -Level SUCCESS
+}
+
 $logPath = Join-Path $InputDir 'import-log.txt'
 Save-Log -Path $logPath
 
-Write-Log "`nImport complete." -Level SUCCESS
+if ($incomplete.Count -gt 0) { exit 1 } else { exit 0 }

@@ -50,6 +50,12 @@ Check `import-log.txt` for failed labels and correct any `UNRESOLVED:` reference
 
 `New-Label` and `New-LabelPolicy` do not support the `-AdvancedSettings` parameter. After creating each label/policy, the script applies advanced settings via `Set-Label` or `Set-LabelPolicy`.
 
+If that second step fails, the label or policy stays in `import-pending.json` in the input directory. Run the import again to retry: it applies only the outstanding settings and does not create the object again. Entries are matched by GUID, so an object that was there before the import, or one in another tenant, is not changed. The file is removed when nothing is outstanding.
+
+## Exit code
+
+The script saves the log and then exits with 1 when a label or policy could not be created or its advanced settings could not be applied. Otherwise it exits with 0. A deferred policy alone does not change the exit code.
+
 ## Idempotency
 
 The import is fully idempotent. Re-running against the same target tenant will skip all existing labels and policies, logging each as `SKIP`.

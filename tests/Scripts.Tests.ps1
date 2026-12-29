@@ -159,6 +159,101 @@ Describe 'Policies with unresolved source references' {
     }
 }
 
+Describe 'Advanced settings that could not be applied' {
+    BeforeAll {
+        $settings = @{ AdvancedSettings = @{ color = '#FF0000' } }
+        $parent = Get-FakeLabel 'Confidential' -Extra $settings
+        $child = Get-FakeLabel 'Staff' -ParentId $parent.Guid -Extra $settings
+        $policy = [pscustomobject](@{ Name = 'Global'; Guid = [guid]::NewGuid(); Labels = @($child.Guid) } + $settings)
+        $source = Join-Path $TestDrive 'settings-source'
+        Set-StubTenant -Label $parent, $child -Policy $policy
+        Invoke-Export -Path $source
+    }
+
+    BeforeEach {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid())
+        Copy-Item -Path $source -Destination $folder -Recurse
+        $script:pendingFile = Join-Path $folder 'import-pending.json'
+    }
+
+    It 'retries only the outstanding settings of a <Kind>' -ForEach @(
+        @{ Kind = 'parent label'; Name = 'Confidential'; Cmdlet = 'Set-Label'; Entry = 'Confidential' }
+        @{ Kind = 'sub-label'; Name = 'Staff'; Cmdlet = 'Set-Label'; Entry = 'Confidential\Staff' }
+        @{ Kind = 'policy'; Name = 'Global'; Cmdlet = 'Set-LabelPolicy'; Entry = 'Global' }
+    ) {
+        Set-StubTenant -FailSettingsOn $Name
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match 'FAILED to apply advanced settings'
+        $log | Should -Match 'Import incomplete'
+        $log | Should -Not -Match 'Import complete'
+        @(Get-StubCall 'New-Label').Count | Should -Be 2
+        @(Get-StubCall 'New-LabelPolicy').Count | Should -Be 1
+
+        $labels = @(Get-StubCreatedLabel)
+        $policies = @(Get-StubCreatedPolicy)
+        $target = @($labels | Where-Object DisplayName -EQ $Name) + @($policies | Where-Object Name -EQ $Name)
+        $saved = @(Get-Content -LiteralPath $pendingFile -Raw | ConvertFrom-Json)
+        $saved.Name | Should -Be $Entry
+        $saved.Guid | Should -Be "$($target[0].Guid)"
+
+        # Still refused: the entry stays.
+        Set-StubTenant -Label $labels -Policy $policies -FailSettingsOn $Name
+        $null = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        @(Get-Content -LiteralPath $pendingFile -Raw | ConvertFrom-Json).Count | Should -Be 1
+
+        Set-StubTenant -Label $labels -Policy $policies
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 0
+        $log | Should -Match 'Import complete'
+        Get-StubCall 'New-Label' | Should -BeNullOrEmpty
+        Get-StubCall 'New-LabelPolicy' | Should -BeNullOrEmpty
+        $applied = @(Get-StubCall 'Set-Label') + @(Get-StubCall 'Set-LabelPolicy')
+        $applied.Count | Should -Be 1
+        $applied[0].AdvancedSettings.color | Should -Be '#FF0000'
+        @(Get-StubCall $Cmdlet).Count | Should -Be 1
+        $pendingFile | Should -Not -Exist
+
+        # Nothing is outstanding any more.
+        Set-StubTenant -Label $labels -Policy $policies
+        $null = Invoke-Import -Path $folder
+        Get-StubCall $Cmdlet | Should -BeNullOrEmpty
+    }
+
+    It 'leaves an object with the same name but another GUID alone' {
+        Set-StubTenant -FailSettingsOn 'Confidential', 'Global'
+        $null = Invoke-Import -Path $folder
+        $before = Get-Content -LiteralPath $pendingFile -Raw
+
+        Set-StubTenant -Label $parent, $child -Policy $policy
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 0
+        Get-StubCall 'Set-Label' | Should -BeNullOrEmpty
+        Get-StubCall 'Set-LabelPolicy' | Should -BeNullOrEmpty
+        ([regex]::Matches($log, '\[SKIP\]')).Count | Should -Be 3
+        Get-Content -LiteralPath $pendingFile -Raw | Should -Be $before
+    }
+
+    It 'reports an incomplete import when a label cannot be created' {
+        Set-StubTenant -FailOn 'Confidential'
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match "Import incomplete: parent label 'Confidential', sub-label 'Confidential\\Staff'"
+        $pendingFile | Should -Not -Exist
+    }
+
+    It 'ignores the pending list with -WhatIf' {
+        Set-StubTenant -FailSettingsOn 'Confidential'
+        $null = Invoke-Import -Path $folder
+        Set-StubTenant
+        $null = Invoke-Import -Path $folder -Option @{ WhatIf = $true }
+        $LASTEXITCODE | Should -Be 0
+        Get-StubCall 'Set-Label' | Should -BeNullOrEmpty
+        $pendingFile | Should -Exist
+    }
+}
+
 Describe 'Export' {
     It 'asks for the detailed actions, without which markings come back empty' {
         Set-StubTenant -Label (Get-FakeLabel 'Public')

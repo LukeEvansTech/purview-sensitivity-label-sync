@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- An import run again after a failure applies advanced settings that are still outstanding, using `import-pending.json`
+- `Import-Labels.ps1` exits with 1 and logs `Import incomplete` when an object could not be created or configured
+
 ## v1.0.0 - 2026-03-16
 
 Initial release.

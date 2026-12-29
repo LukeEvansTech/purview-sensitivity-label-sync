@@ -91,6 +91,10 @@ All phases are idempotent — existing labels/policies (matched by `_LabelPath`/
 
 If a policy needs a missing label, the import logs `DEFER` with the missing paths and continues with other policies. Resolve the missing labels and rerun the import to create the deferred policy. Existing policies still show as `SKIP`.
 
+If a label or policy is created but its advanced settings cannot be applied, the import lists it in `import-pending.json` in the input directory. The next run applies only those settings and does not create the object again. Objects that were there before the import are never changed.
+
+The script exits with 1 when something could not be created or configured, and with 0 otherwise. A deferred policy alone does not change the exit code.
+
 ## Running the tests
 
 The Pester tests run offline: `tests/ComplianceStubs.psm1` stands in for the Security & Compliance cmdlets, so they need no tenant and no `ExchangeOnlineManagement` module.
@@ -114,6 +118,8 @@ purview-sensitivity-label-sync/
     labels.json          # Exported labels (parents first, then sub-labels)
     label-policies.json  # Exported label policies
     export-log.txt       # Operation log
+    import-log.txt       # Import log
+    import-pending.json  # Only present while advanced settings are outstanding
 ```
 
 ## How It Works
