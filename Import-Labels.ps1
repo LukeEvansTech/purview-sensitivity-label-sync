@@ -69,7 +69,7 @@ Write-Log "Loaded $($labelData.Count) label(s) from $labelsPath" -Level INFO
 
 # Objects this script created whose advanced settings are not applied yet. They are matched by
 # GUID, so a retry never touches an object that was there before, or one in another tenant.
-$pendingPath = Join-Path $InputDir 'import-pending.json'
+$pendingPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath((Join-Path $InputDir 'import-pending.json'))
 $pending = [System.Collections.Generic.List[object]]::new()
 if (-not $WhatIfPreference -and (Test-Path -LiteralPath $pendingPath)) {
     Get-Content -LiteralPath $pendingPath -Raw | Where-Object { $_ } | ConvertFrom-Json |
@@ -83,8 +83,9 @@ function Save-PendingSetting {
     try {
         # Write first, also when nothing is left: a file that cannot be removed then lists nothing.
         # Replace the file in one step, so a failed write does not lose the earlier list.
+        # Move-Item -Force deletes the old file first.
         ConvertTo-Json -InputObject $pending.ToArray() | Set-Content -LiteralPath "$pendingPath.tmp" -Encoding utf8
-        Move-Item -LiteralPath "$pendingPath.tmp" -Destination $pendingPath -Force
+        [IO.File]::Move("$pendingPath.tmp", $pendingPath, $true)
         if ($pending.Count -eq 0) { Remove-Item -LiteralPath $pendingPath }
         $script:pendingUnsaved = $false
     }
@@ -331,7 +332,7 @@ else {
             }
             $guid = [string]$newPolicy.Guid
             if (-not $guid) {
-                $guid = [string](Get-LabelPolicy -ErrorAction SilentlyContinue | Where-Object Name -EQ $pName).Guid
+                $guid = try { [string](Get-LabelPolicy | Where-Object Name -EQ $pName).Guid } catch { '' }
             }
             Sync-AdvancedSetting -Kind Policy -Name $pName -Guid $guid -Settings $policy.AdvancedSettings
         }

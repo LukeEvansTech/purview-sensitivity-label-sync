@@ -52,7 +52,7 @@ Check `import-log.txt` for failed labels and correct any `UNRESOLVED:` reference
 
 If that second step fails, the label or policy stays in `import-pending.json` in the input directory. Run the import again to retry: it applies only the outstanding settings and does not create the object again. Entries are matched by GUID, so an object that was there before the import, or one in another tenant, is not changed. The file is removed when nothing is outstanding.
 
-The import stops before it connects if it cannot write this file. If the file cannot be updated later in the run, the log names the objects that the next run may not retry.
+The import stops before it connects if it cannot write this file. If the file cannot be updated later in the run, the log names the objects that the next run may not retry. A policy whose GUID cannot be read is not listed either: the log says so, and its settings must be applied by hand.
 
 ## Exit code
 
