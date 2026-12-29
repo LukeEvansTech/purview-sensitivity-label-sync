@@ -52,9 +52,11 @@ Check `import-log.txt` for failed labels and correct any `UNRESOLVED:` reference
 
 If that second step fails, the label or policy stays in `import-pending.json` in the input directory. Run the import again to retry: it applies only the outstanding settings and does not create the object again. Entries are matched by GUID, so an object that was there before the import, or one in another tenant, is not changed. The file is removed when nothing is outstanding.
 
+The import stops before it connects if it cannot write this file. If the file cannot be updated later in the run, the log names the objects that the next run may not retry.
+
 ## Exit code
 
-The script saves the log and then exits with 1 when a label or policy could not be created or its advanced settings could not be applied. Otherwise it exits with 0. A deferred policy alone does not change the exit code.
+The script saves the log and then exits with 1 when a label or policy could not be created or its advanced settings could not be applied, or when `import-pending.json` could not be updated. Otherwise it exits with 0. A deferred policy alone does not change the exit code.
 
 ## Idempotency
 

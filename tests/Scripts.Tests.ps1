@@ -243,6 +243,39 @@ Describe 'Advanced settings that could not be applied' {
         $pendingFile | Should -Not -Exist
     }
 
+    It 'stops before connecting when the pending list cannot be written' {
+        Set-Content -LiteralPath $pendingFile -Value '[]'
+        Set-ItemProperty -LiteralPath $pendingFile -Name IsReadOnly -Value $true
+        Set-StubTenant
+        { Invoke-Import -Path $folder } | Should -Throw 'Cannot update*import-pending.json*'
+        Get-StubCall 'Connect-IPPSSession' | Should -BeNullOrEmpty
+        Get-StubCall 'New-Label' | Should -BeNullOrEmpty
+        Set-ItemProperty -LiteralPath $pendingFile -Name IsReadOnly -Value $false
+    }
+
+    It 'names the objects it could not record when the pending list fails during the run' {
+        Mock Set-Content { throw 'disk full' } -ParameterFilter { $LiteralPath -like '*import-pending.json' -and "$Value" -ne '[]' }
+        Set-StubTenant -FailSettingsOn 'Global'
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match 'may not retry the advanced settings of: Global\.'
+        $log | Should -Match "Import incomplete: advanced settings of policy 'Global', update of import-pending.json"
+    }
+
+    It 'does not report success or list finished work when the pending list cannot be removed' {
+        $script:removals = 0
+        Mock Remove-Item {
+            if (++$script:removals -gt 1) { throw 'locked' }
+            [IO.File]::Delete($LiteralPath)
+        } -ParameterFilter { $LiteralPath -like '*import-pending.json' }
+        Set-StubTenant
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match 'Import incomplete: update of import-pending.json'
+        $log | Should -Not -Match 'may not retry'
+        Get-Content -LiteralPath $pendingFile -Raw | ConvertFrom-Json | Should -BeNullOrEmpty
+    }
+
     It 'ignores the pending list with -WhatIf' {
         Set-StubTenant -FailSettingsOn 'Confidential'
         $null = Invoke-Import -Path $folder

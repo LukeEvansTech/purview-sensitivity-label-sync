@@ -77,17 +77,18 @@ if (Test-Path -LiteralPath $pendingPath) {
 }
 $incomplete = [System.Collections.Generic.List[string]]::new()
 $deferred = 0
+$pendingUnsaved = $false
 
 function Save-PendingSetting {
     try {
-        if ($pending.Count -gt 0) {
-            ConvertTo-Json -InputObject $pending.ToArray() | Set-Content -LiteralPath $pendingPath -Encoding utf8
-        } elseif (Test-Path -LiteralPath $pendingPath) {
-            Remove-Item -LiteralPath $pendingPath
-        }
+        # Write first, also when nothing is left: a file that cannot be removed then lists nothing.
+        ConvertTo-Json -InputObject $pending.ToArray() | Set-Content -LiteralPath $pendingPath -Encoding utf8
+        if ($pending.Count -eq 0) { Remove-Item -LiteralPath $pendingPath }
+        $script:pendingUnsaved = $false
     }
     catch {
-        Write-Log "  Could not update $pendingPath : $_" -Level WARN
+        Write-Log "  Could not update $pendingPath : $_" -Level ERROR
+        $script:pendingUnsaved = $true
     }
 }
 
@@ -134,6 +135,9 @@ function Sync-AdvancedSetting {
 
 # Connect to target tenant
 if (-not $WhatIfPreference) {
+    # Without the list, a later run would skip an object whose settings were not applied.
+    Save-PendingSetting
+    if ($pendingUnsaved) { throw "Cannot update $pendingPath. Nothing was imported." }
     Connect-ComplianceTenant -UserPrincipalName $UserPrincipalName
 }
 
@@ -333,6 +337,12 @@ else {
 # Log the outcome before saving, so the file has it too
 if ($deferred -gt 0) {
     Write-Log "`n$deferred policy(ies) deferred - see the DEFER entries above." -Level WARN
+}
+if ($pendingUnsaved) {
+    if ($pending.Count -gt 0) {
+        Write-Log "`nThe next run may not retry the advanced settings of: $($pending.Name -join ', '). Check them by hand." -Level ERROR
+    }
+    $incomplete.Add('update of import-pending.json')
 }
 if ($incomplete.Count -gt 0) {
     Write-Log "`nImport incomplete: $($incomplete -join ', '). Correct the cause and run the import again." -Level ERROR
