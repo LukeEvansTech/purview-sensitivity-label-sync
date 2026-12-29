@@ -299,6 +299,14 @@ Describe 'Advanced settings that could not be applied' {
         $pendingFile | Should -Not -Exist
     }
 
+    It 'does not take a label with another internal name for the new one' {
+        Set-StubTenant -OnCreate { $args[0].PSObject.Properties['Name'].Value = 'other' }
+        $log = Invoke-Import -Path $folder
+        $LASTEXITCODE | Should -Be 1
+        $log | Should -Match '0 matching labels were found'
+        Get-StubCall 'Set-Label' | Should -BeNullOrEmpty
+    }
+
     It 'does not change a policy when its creation was not confirmed' {
         Set-StubTenant -Label $parent, $child -OnCreate { throw 'timeout' }
         $null = Invoke-Import -Path $folder

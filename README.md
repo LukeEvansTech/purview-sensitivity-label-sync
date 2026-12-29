@@ -93,7 +93,7 @@ If a policy needs a missing label, the import logs `DEFER` with the missing path
 
 If a label or policy is created but its advanced settings cannot be applied, the import lists it in `import-pending.json` in the input directory. The next run applies only those settings and does not create the object again. Objects that were there before the import are never changed. If the file cannot be written at the start, the import stops before it connects. If an earlier run did not confirm that it created an object, for example after a timeout or an interrupted run, the import does not change that object. It exits with 1 and the log explains how to confirm or remove the entry.
 
-The script exits with 1 when something could not be created or configured, or when `import-pending.json` could not be updated, and with 0 otherwise. A deferred policy alone does not change the exit code.
+The script exits with 1 when something could not be created or configured, when `import-pending.json` could not be updated, or when it lists an object that the run did not look at (for example a policy with `-SkipPolicies`), and with 0 otherwise. A deferred policy alone does not change the exit code.
 
 ## Running the tests
 

@@ -107,7 +107,7 @@ function New-Label {
     )
     Add-StubCall 'New-Label' $PSBoundParameters
     if ($DisplayName -in $script:FailOn) { Write-Error "New-Label refused '$DisplayName'"; return }
-    $script:Created.Add([pscustomobject]@{ Guid = [guid]::NewGuid(); DisplayName = $DisplayName; ParentId = $ParentId })
+    $script:Created.Add([pscustomobject]@{ Guid = [guid]::NewGuid(); Name = $Name; DisplayName = $DisplayName; ParentId = $ParentId })
     & $script:OnCreate $script:Created[-1]
 }
 

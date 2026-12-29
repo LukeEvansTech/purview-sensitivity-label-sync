@@ -125,9 +125,9 @@ function Add-PendingCreation {
 
 # For a New-Label call that succeeded without returning the label.
 function Get-CreatedLabel {
-    param([string]$DisplayName, [string]$ParentId = [Guid]::Empty)
+    param([string]$DisplayName, [string]$InternalName, [string]$ParentId = [Guid]::Empty)
     $found = @(Get-Label -ErrorAction Stop | Where-Object {
-            $_.DisplayName -eq $DisplayName -and [string]($_.ParentId ? $_.ParentId : [Guid]::Empty) -eq $ParentId
+            $_.DisplayName -eq $DisplayName -and $_.Name -eq $InternalName -and [string]($_.ParentId ? $_.ParentId : [Guid]::Empty) -eq $ParentId
         })
     if ($found.Count -ne 1) { throw "New-Label returned nothing and $($found.Count) matching labels were found" }
     $found[0]
@@ -138,8 +138,8 @@ function Resume-AdvancedSetting {
     if (Find-PendingSetting -Kind $Kind -Guid $Guid) {
         Write-Log "Retrying advanced settings of $Description..." -Level INFO
         Sync-AdvancedSetting -Kind $Kind -Name $Name -Guid $Guid -Settings $Settings
-    } elseif ($entry = Find-PendingCreation -Kind $Kind -Name $Name) {
-        Write-Log "NOT CHANGED: $Description exists, but an earlier run for $($entry.Tenant) did not confirm that it created it. If it did, set Guid to '$Guid' for '$Name' in $pendingPath. If not, remove that entry. Then run the import again." -Level ERROR
+    } elseif ($entry = (Find-PendingCreation -Kind $Kind -Name $Name -Tenant $tenant) ?? (Find-PendingCreation -Kind $Kind -Name $Name)) {
+        Write-Log "NOT CHANGED: $Description exists, but an earlier run for $($entry.Tenant) did not confirm that it created it. If it did, set Guid to '$Guid' for '$Name' (tenant $($entry.Tenant)) in $pendingPath. If not, remove that entry. Then run the import again." -Level ERROR
         $incomplete.Add("unconfirmed $Description")
     } else {
         Write-Log "SKIP $Description - already exists in target tenant" -Level SKIP
@@ -248,7 +248,7 @@ foreach ($label in $parentData) {
     try {
         Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
         $newLabel = New-Label @params -ErrorAction Stop
-        if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn }
+        if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn -InternalName $label.Name }
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
         $targetParentDnToGuid[$dn] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
@@ -297,7 +297,7 @@ foreach ($label in $childData) {
     try {
         Add-PendingCreation -Kind Label -Name $path -Settings $label.AdvancedSettings
         $newLabel = New-Label @params -ErrorAction Stop
-        if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn -ParentId $parentGuid }
+        if (-not $newLabel) { $newLabel = Get-CreatedLabel -DisplayName $dn -InternalName $label.Name -ParentId $parentGuid }
         $targetLabelPathToGuid[$path] = $newLabel.Guid.ToString()
         $existingLabelsByPath[$path] = $newLabel
         Write-Log "  Created '$path' (GUID: $($newLabel.Guid))" -Level SUCCESS
